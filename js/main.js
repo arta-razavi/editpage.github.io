@@ -1,18 +1,22 @@
-// EditPage v1: pull a repo, preview it safely, select elements.
+// EditPage v1: pull a repo, preview it exactly as GitHub Pages would serve it, select elements.
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
-const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf' };
-const S = { owner: '', repo: '', tree: [], cache: new Map(), page: null };
-const frame = $('#frame');
-
+const S = { owner: '', repo: '', branch: '', token: '', tree: [], cache: new Map(), page: null, sel: null, sid: crypto.randomUUID().slice(0, 8) };
+const frame = $('#frame'), hov = $('#hov'), pick = $('#pick');
 const say = (msg, bad) => { const el = $('#status'); el.textContent = msg; el.classList.toggle('bad', !!bad); };
-const ext = (p) => p.split('.').pop().toLowerCase();
+const isHtml = (p) => /\.html?$/i.test(p);
+const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+sessionStorage.removeItem('ep-token'); // v0 stored it; it now lives in memory only
+
+const swReady = ('serviceWorker' in navigator && !location.pathname.includes('/__p/'))
+  ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
+  : Promise.reject(new Error('Preview needs a browser with service workers, and cannot run inside another preview.'));
+swReady.catch(() => {});
 
 // ---------- GitHub ----------
 async function gh(path) {
-  const token = sessionStorage.getItem('ep-token');
   const headers = { Accept: 'application/vnd.github+json' };
-  if (token) headers.Authorization = 'Bearer ' + token;
+  if (S.token) headers.Authorization = 'Bearer ' + S.token;
   const r = await fetch(API + path, { headers });
   if (!r.ok) {
     const why = { 401: 'GitHub rejected the token.', 404: 'Repository not found, or the token cannot access it.', 403: 'GitHub refused the request. You may have hit the rate limit; adding a token raises it.' };
@@ -26,118 +30,112 @@ function parseRepo(v) {
   return m ? { owner: m[1], repo: m[2] } : null;
 }
 
-async function blob(path) {
+// Raw bytes of a repo file. Public repos use raw.githubusercontent.com, which does not count against the API limit.
+async function bytes(path) {
   const node = S.tree.find((n) => n.path === path);
   if (!node) return null;
   if (!S.cache.has(path)) {
-    const b = await gh(`/repos/${S.owner}/${S.repo}/git/blobs/${node.sha}`);
-    S.cache.set(path, b.content.replace(/\n/g, ''));
+    const r = S.token
+      ? await fetch(`${API}/repos/${S.owner}/${S.repo}/git/blobs/${node.sha}`, { headers: { Accept: 'application/vnd.github.raw+json', Authorization: 'Bearer ' + S.token } })
+      : await fetch(`https://raw.githubusercontent.com/${S.owner}/${S.repo}/${S.branch}/${enc(path)}`);
+    if (!r.ok) return null;
+    S.cache.set(path, await r.arrayBuffer());
   }
   return S.cache.get(path);
 }
-async function text(path) {
-  const b = await blob(path);
-  if (b == null) return null;
-  return new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
-}
-async function dataUri(path) {
-  const node = S.tree.find((n) => n.path === path);
-  if (!node || node.size > 2e6) return null;
-  const b = await blob(path);
-  return `data:${MIME[ext(path)] || 'application/octet-stream'};base64,${b}`;
-}
 
-// Resolve a relative link against the file that contains it. Returns a repo path or null.
+// The service worker asks for files here whenever the preview requests one.
+navigator.serviceWorker?.addEventListener('message', async (e) => {
+  const port = e.ports[0];
+  if (!port) return;
+  try {
+    const b = e.data.sid === S.sid ? await bytes(e.data.path) : null;
+    const copy = b && b.slice(0);
+    port.postMessage(copy, copy ? [copy] : []);
+  } catch { port.postMessage(null); }
+});
+
+// Resolve a link against the current page. Returns a repo path or null.
 function resolve(from, href) {
   if (!href || /^(#|[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return null;
   return decodeURIComponent(new URL(href.split(/[?#]/)[0], 'http://x/' + from).pathname.slice(1));
 }
 
 // ---------- Preview ----------
-async function inlineCss(path, css) {
-  const re = /url\(\s*['"]?([^'")]+)['"]?\s*\)/g;
-  const urls = [...new Set([...css.matchAll(re)].map((m) => m[1]))];
-  const map = {};
-  await Promise.all(urls.map(async (u) => { const p = resolve(path, u); map[u] = p && await dataUri(p); }));
-  return css.replace(re, (m, u) => (map[u] ? `url("${map[u]}")` : m));
-}
-
-// Runs inside the preview. Serialised with toString(), so it must not use outer variables.
-function agent() {
-  const st = document.createElement('style');
-  st.textContent = '.__h{outline:2px dashed #5b3df5!important;outline-offset:-2px}.__s{outline:2px solid #5b3df5!important;outline-offset:-2px}';
-  document.head.appendChild(st);
-  let hov = null, sel = null;
-  const path = (el) => {
-    const p = [];
-    for (; el && el !== document.documentElement; el = el.parentElement) {
-      let i = 1, s = el;
-      while ((s = s.previousElementSibling)) i++;
-      p.unshift(el.tagName.toLowerCase() + ':nth-child(' + i + ')');
-    }
-    return p.join(' > ');
-  };
-  document.addEventListener('mouseover', (e) => { hov && hov.classList.remove('__h'); hov = e.target; hov.classList.add('__h'); });
-  document.addEventListener('click', (e) => {
-    e.preventDefault(); e.stopPropagation();
-    sel && sel.classList.remove('__s');
-    sel = e.target; sel.classList.add('__s');
-    const a = sel.closest('a[href]'), r = sel.getBoundingClientRect();
-    parent.postMessage({
-      type: 'ep-select', tag: sel.tagName.toLowerCase(), id: sel.id,
-      classes: [...sel.classList].filter((c) => c[0] !== '_' || c[1] !== '_').join(' '),
-      text: (sel.childElementCount ? '' : sel.textContent).trim().slice(0, 120),
-      path: path(sel), href: a ? a.getAttribute('href') : '',
-      w: Math.round(r.width), h: Math.round(r.height),
-    }, '*');
-  }, true);
-}
-
-async function build(path) {
-  const doc = new DOMParser().parseFromString(await text(path), 'text/html');
-  const run = $('#scripts').checked;
-
-  for (const l of doc.querySelectorAll('link[rel~="stylesheet"]')) {
-    const p = resolve(path, l.getAttribute('href')), css = p && await text(p);
-    if (css == null) continue;
-    const s = doc.createElement('style');
-    s.textContent = await inlineCss(p, css);
-    l.replaceWith(s);
-  }
-  for (const l of doc.querySelectorAll('link[rel~="icon"]')) l.remove();
-
-  for (const s of doc.querySelectorAll('script')) {
-    if (!run) { s.remove(); continue; }
-    const src = s.getAttribute('src');
-    if (!src) continue;
-    const p = resolve(path, src), code = p && await text(p);
-    if (code != null) { s.removeAttribute('src'); s.removeAttribute('type'); s.textContent = code.replace(/<\/script/gi, '<\\/script'); }
-  }
-  if (!run) for (const el of doc.querySelectorAll('*')) for (const a of [...el.attributes]) if (a.name.startsWith('on')) el.removeAttribute(a.name);
-
-  for (const img of doc.querySelectorAll('img[src], source[src]')) {
-    const p = resolve(path, img.getAttribute('src')), uri = p && await dataUri(p);
-    if (uri) img.setAttribute('src', uri);
-  }
-
-  const tag = doc.createElement('script');
-  tag.textContent = `(${agent})()`;
-  doc.body.appendChild(tag);
-  return '<!doctype html>' + doc.documentElement.outerHTML;
-}
-
 async function open(path) {
-  S.page = path;
-  document.querySelectorAll('#tree button').forEach((b) => (b.dataset.path === path ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  say('Building preview...');
-  try {
-    frame.srcdoc = await build(path);
-    frame.hidden = false;
-    $('#empty').hidden = true;
-    $('#info').textContent = 'Click an element in the preview.';
-    say(`${S.owner}/${S.repo}: ${path}`);
-  } catch (e) { say(e.message, true); }
+  try { await swReady; } catch (e) { return say(e.message, true); }
+  S.page = path; mark();
+  say('Loading ' + path + '...');
+  frame.src = new URL(`__p/${S.sid}.${$('#scripts').checked ? 1 : 0}/${enc(path)}`, document.baseURI).href;
+  frame.hidden = false;
+  $('#empty').hidden = true;
 }
+
+function mark() {
+  document.querySelectorAll('#tree button').forEach((b) => (b.dataset.path === S.page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+}
+
+function place(div, el) {
+  if (!el || !el.isConnected || !$('#select').checked) { div.hidden = true; return; }
+  const r = el.getBoundingClientRect();
+  Object.assign(div.style, { left: frame.offsetLeft + r.left + 'px', top: frame.offsetTop + r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  div.hidden = false;
+}
+const redraw = () => { place(pick, S.sel); if (!S.sel) hov.hidden = true; };
+
+function cssPath(el) {
+  const p = [];
+  for (; el && el.nodeType === 1 && el !== el.ownerDocument.documentElement; el = el.parentElement) {
+    let i = 1, s = el;
+    while ((s = s.previousElementSibling)) i++;
+    p.unshift(el.tagName.toLowerCase() + ':nth-child(' + i + ')');
+  }
+  return p.join(' > ');
+}
+
+function showInfo(el) {
+  const r = el.getBoundingClientRect(), cls = el.getAttribute('class') || '';
+  const rows = [['Element', `<${el.tagName.toLowerCase()}>`], ['Id', el.id || 'none'], ['Classes', cls || 'none'],
+    ['Size', `${Math.round(r.width)} x ${Math.round(r.height)}px`], ['Text', (el.childElementCount ? '' : el.textContent).trim().slice(0, 120) || 'none'], ['Path', cssPath(el)]];
+  const dl = document.createElement('dl');
+  for (const [k, v] of rows) {
+    const dt = Object.assign(document.createElement('dt'), { textContent: k });
+    const dd = document.createElement('dd'), c = document.createElement('code');
+    c.textContent = v; dd.append(c); dl.append(dt, dd);
+  }
+  const out = [dl];
+  const a = el.closest('a[href]'), target = a && resolve(S.page, a.getAttribute('href'));
+  if (target && S.tree.some((n) => n.path === target && isHtml(n.path))) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `Open ${target}` });
+    b.addEventListener('click', () => open(target));
+    out.push(b);
+  }
+  $('#info').replaceChildren(...out);
+}
+
+// Runs on every page load in the preview. The preview is same-origin, so the editor reads its DOM directly
+// and draws its outlines in its own overlay, leaving the site's own markup untouched.
+frame.addEventListener('load', () => {
+  let doc, base;
+  try { doc = frame.contentDocument; base = new URL('__p/', document.baseURI).pathname; } catch { return; }
+  if (!doc || !doc.body) return;
+  const rest = decodeURIComponent(frame.contentWindow.location.pathname.slice(base.length));
+  const page = rest.slice(rest.indexOf('/') + 1);
+  S.page = !page || page.endsWith('/') ? page + 'index.html' : page;
+  S.sel = null; hov.hidden = pick.hidden = true; mark();
+  say(`${S.owner}/${S.repo}: ${S.page}`);
+  $('#info').textContent = 'Click an element in the preview.';
+  doc.addEventListener('mouseover', (e) => place(hov, e.target), true);
+  doc.addEventListener('mouseleave', () => { hov.hidden = true; });
+  doc.addEventListener('scroll', redraw, true);
+  doc.addEventListener('click', (e) => {
+    if (!$('#select').checked) return;
+    e.preventDefault(); e.stopPropagation();
+    S.sel = e.target; place(pick, S.sel); showInfo(S.sel);
+  }, true);
+});
+addEventListener('resize', redraw);
+$('#select').addEventListener('change', () => { hov.hidden = true; redraw(); });
 
 // ---------- UI ----------
 function renderTree() {
@@ -147,15 +145,13 @@ function renderTree() {
     const depth = n.path.split('/').length - 1, name = n.path.split('/').pop();
     const li = document.createElement('li');
     li.style.paddingLeft = depth * 12 + 'px';
-    if (/\.html?$/i.test(n.path)) {
+    if (isHtml(n.path)) {
       const b = document.createElement('button');
       b.type = 'button'; b.dataset.path = n.path; b.textContent = name;
       b.addEventListener('click', () => open(n.path));
       li.append(b);
     } else {
-      const s = document.createElement('span');
-      s.className = 'file'; s.textContent = name;
-      li.append(s);
+      li.append(Object.assign(document.createElement('span'), { className: 'file', textContent: name }));
     }
     ul.append(li);
   }
@@ -170,44 +166,25 @@ function check() {
   $('#notes').replaceChildren(...w.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
 }
 
-function showInfo(d) {
-  const rows = [['Element', `<${d.tag}>`], ['Id', d.id || 'none'], ['Classes', d.classes || 'none'], ['Size', `${d.w} x ${d.h}px`], ['Text', d.text || 'none']];
-  const dl = document.createElement('dl');
-  for (const [k, v] of rows) {
-    const dt = Object.assign(document.createElement('dt'), { textContent: k });
-    const dd = document.createElement('dd'), c = document.createElement('code');
-    c.textContent = v; dd.append(c); dl.append(dt, dd);
-  }
-  const out = [dl];
-  const target = resolve(S.page, d.href);
-  if (target && S.tree.some((n) => n.path === target && /\.html?$/i.test(n.path))) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `Open ${target}` });
-    b.addEventListener('click', () => open(target));
-    out.push(b);
-  }
-  $('#info').replaceChildren(...out);
-}
-
 $('#connect').addEventListener('submit', async (e) => {
   e.preventDefault();
   const r = parseRepo($('#repo').value);
   if (!r) return say('Enter a repository like owner/repo or a GitHub link.', true);
-  const t = $('#token').value.trim();
-  t ? sessionStorage.setItem('ep-token', t) : sessionStorage.removeItem('ep-token');
+  S.token = $('#token').value.trim();
   say('Pulling site...');
   try {
     const info = await gh(`/repos/${r.owner}/${r.repo}`);
     const tr = await gh(`/repos/${r.owner}/${r.repo}/git/trees/${info.default_branch}?recursive=1`);
-    Object.assign(S, r, { tree: tr.tree.filter((n) => n.type === 'blob'), cache: new Map() });
+    Object.assign(S, r, { branch: info.default_branch, tree: tr.tree.filter((n) => n.type === 'blob'), cache: new Map() });
     renderTree(); check();
-    const start = S.tree.find((n) => n.path === 'index.html') || S.tree.find((n) => /\.html?$/i.test(n.path));
+    const start = S.tree.find((n) => n.path === 'index.html') || S.tree.find((n) => isHtml(n.path));
     start ? await open(start.path) : say('No HTML files found in this repository.', true);
   } catch (err) { say(err.message, true); }
 });
 
-addEventListener('message', (e) => { if (e.source === frame.contentWindow && e.data && e.data.type === 'ep-select') showInfo(e.data); });
 $('#scripts').addEventListener('change', () => S.page && open(S.page));
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.seg button').forEach((o) => o.setAttribute('aria-pressed', o === b));
   frame.style.setProperty('--w', b.dataset.w);
+  setTimeout(redraw, 0);
 }));
