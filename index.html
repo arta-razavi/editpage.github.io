@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EditPage</title>
+  <meta name="description" content="A lightweight visual editor for GitHub Pages sites.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand">EditPage</h1>
+    <form id="connect" class="connect" autocomplete="off">
+      <input id="repo" placeholder="github.com/owner/repo" aria-label="Repository link" required>
+      <input id="token" type="password" placeholder="Access token (optional for now)" aria-label="Access token">
+      <button type="submit">Pull site</button>
+    </form>
+  </header>
+
+  <main class="workspace">
+    <aside class="panel" aria-label="Files">
+      <h2>Files</h2>
+      <ul id="notes" class="notes"></ul>
+      <ul id="tree" class="tree"></ul>
+    </aside>
+
+    <section class="stage" aria-label="Preview">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Preview width">
+          <button type="button" data-w="100%" aria-pressed="true">Desktop</button>
+          <button type="button" data-w="768px" aria-pressed="false">Tablet</button>
+          <button type="button" data-w="390px" aria-pressed="false">Phone</button>
+        </div>
+        <label class="check"><input type="checkbox" id="scripts"> Run site scripts</label>
+        <span id="status" role="status">Not connected</span>
+      </div>
+      <div class="canvas" id="canvas">
+        <div class="empty" id="empty">
+          <h2>Edit a GitHub Pages site without touching the code</h2>
+          <p>Paste the link to a repository above and select <strong>Pull site</strong>. EditPage loads the pages into a safe preview where you can click any element.</p>
+          <p>Works with plain HTML, CSS and JavaScript sites. A token is only needed to push changes, which arrives in the next version. Public repositories can be previewed without one.</p>
+        </div>
+        <iframe id="frame" title="Site preview" sandbox="allow-scripts" hidden></iframe>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Selected element">
+      <h2>Selected</h2>
+      <div id="info" class="muted">Click an element in the preview.</div>
+    </aside>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
