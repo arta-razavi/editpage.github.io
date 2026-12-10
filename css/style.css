@@ -75,3 +75,7 @@ button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; b
   .panel:first-child, .panel:last-child { border: 0; border-bottom: 1px solid var(--line); max-height: 200px; }
   .canvas { min-height: 70vh; }
 }
+
+.ov { position: absolute; z-index: 2; pointer-events: none; outline: 2px dashed var(--accent); outline-offset: -2px; }
+.ov.pick { outline-style: solid; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ov[hidden] { display: none; }
