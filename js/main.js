@@ -5,6 +5,8 @@ const API = 'https://api.github.com';
 const S = { owner: '', repo: '', branch: '', token: '', tree: [], cache: new Map(), page: null, sel: null, sid: crypto.randomUUID().slice(0, 8) };
 let publishedUrl = null;
 let showingPublished = false;
+let readyTimer;
+let connectedDocument;
 const frame = $('#frame'), hov = $('#hov'), pick = $('#pick');
 const say = (msg, bad) => { const el = $('#status'); el.textContent = msg; el.classList.toggle('bad', !!bad); };
 const isHtml = (p) => /\.html?$/i.test(p);
@@ -89,6 +91,7 @@ function resolve(from, href) {
 
 // ---------- Preview ----------
 function openPublished() {
+  clearInterval(readyTimer);
   clearTool();
   showingPublished = true;
   S.sel = null;
@@ -109,7 +112,14 @@ async function open(path) {
   S.sel = null;
   S.page = path; mark();
   say('Loading ' + path + '...');
-  frame.src = new URL(`__p/${S.sid}.0/${enc(path)}`, document.baseURI).href;
+  const previewURL = new URL(`__p/${S.sid}.0/${enc(path)}`, document.baseURI).href;
+  const previousDocument = frame.contentDocument;
+  clearInterval(readyTimer);
+  frame.src = previewURL;
+  readyTimer = setInterval(() => {
+    const doc = frame.contentDocument;
+    if (doc && doc !== previousDocument && doc.URL === previewURL && doc.readyState !== 'loading') connectPreview();
+  }, 120);
   frame.hidden = false;
   $('#empty').hidden = true;
 }
@@ -160,11 +170,13 @@ function showInfo(el) {
 
 // Runs on every page load in the preview. The preview is same-origin, so the editor reads its DOM directly
 // and draws its outlines in its own overlay, leaving the site's own markup untouched.
-frame.addEventListener('load', () => {
+function connectPreview() {
   if (showingPublished) return;
   let doc, base;
   try { doc = frame.contentDocument; base = new URL('__p/', document.baseURI).pathname; } catch { return; }
-  if (!doc || !doc.body) return;
+  if (!doc?.body || connectedDocument === doc || !doc.URL.startsWith(new URL('__p/', document.baseURI).href)) return;
+  clearInterval(readyTimer);
+  connectedDocument = doc;
   const rest = decodeURIComponent(frame.contentWindow.location.pathname.slice(base.length));
   const page = rest.slice(rest.indexOf('/') + 1);
   S.page = !page || page.endsWith('/') ? page + 'index.html' : page;
@@ -179,7 +191,9 @@ frame.addEventListener('load', () => {
     e.preventDefault(); e.stopPropagation();
     S.sel = e.target.closest('[data-editpage-id]') || e.target; place(pick, S.sel); showInfo(S.sel); editSelection(S.sel);
   }, true);
-});
+  restoreSelection();
+}
+frame.addEventListener('load',connectPreview);
 addEventListener('resize', redraw);
 $('#select').addEventListener('change', () => {
   clearTool();
@@ -440,13 +454,13 @@ properties.onsubmit=async event=>{
   } catch(error){say(error.message,true);}
 };
 let pendingSelection=null;
-frame.addEventListener('load',()=>{
+function restoreSelection(){
   if(!pendingSelection||showingPublished)return;
   const el=frame.contentDocument?.querySelector('[data-editpage-id="'+CSS.escape(pendingSelection)+'"]');
   if(!el)return;
   pendingSelection=null;
   S.sel=el;el.scrollIntoView({block:'nearest'});place(pick,el);showInfo(el);editSelection(el);
-});
+}
 $('#export').onclick=()=>{
   const html=draft(S.page);
   if(!html)return;

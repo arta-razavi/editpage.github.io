@@ -16,13 +16,25 @@ self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
 // Ask the editor tab that owns this session for a file's bytes.
 async function ask(sid, path) {
   const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const replies = await Promise.all(all.filter((c) => !c.url.startsWith(PREFIX)).map((c) => new Promise((res) => {
-    const ch = new MessageChannel();
-    ch.port1.onmessage = (m) => res(m.data);
-    c.postMessage({ sid, path }, [ch.port2]);
-    setTimeout(() => res(null), 30000);
-  })));
-  return replies.find(Boolean) || null;
+  const editors = all.filter(client => {
+    const url = new URL(client.url);
+    return url.origin === self.location.origin &&
+      [self.registration.scope, self.registration.scope + 'index.html'].includes(url.origin + url.pathname);
+  });
+  if (!editors.length) return null;
+  try {
+    return await Promise.any(editors.map(client => new Promise((resolve, reject) => {
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => { channel.port1.close(); reject(); }, 15000);
+      channel.port1.onmessage = event => {
+        clearTimeout(timer);
+        channel.port1.close();
+        if (event.data) resolve(event.data);
+        else reject();
+      };
+      client.postMessage({ sid, path }, [channel.port2]);
+    })));
+  } catch { return null; }
 }
 
 async function serve(key, path) {
