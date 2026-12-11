@@ -7,7 +7,8 @@ export const disclosureCSS = `
 .ep-disclosure>summary::after,.ep-disclosure>summary::before {content:"";width:12px;height:1.5px;background:currentColor}
 .ep-disclosure>summary::before {position:absolute;right:0;top:calc(50% - .75px);transform:rotate(90deg);transition:transform .2s ease}
 .ep-disclosure[open]>summary::before {transform:rotate(0)}
-.ep-section-list:has(>.ep-disclosure[open])>.ep-disclosure:not([open]) {display:none}
+.ep-section-list>.ep-disclosure>summary::before,.ep-section-list>.ep-disclosure>summary::after,
+.ep-drawer>summary::before,.ep-drawer>summary::after {content:none}
 .ep-disclosure[open]>div {animation:ep-reveal .2s ease}
 @keyframes ep-reveal {from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.ep-disclosure>summary::before,.ep-disclosure[open]>div{animation:none;transition:none}}
@@ -61,7 +62,7 @@ export function component(type, options = {}) {
     if(type==='sidebar') el.style.width=o.width+'px';
     el.open=type==='sidebar';
     const summary=node('summary',{cursor:'pointer',fontWeight:'600'});
-    summary.textContent=o.label;
+    summary.textContent=o.label || names[type];
     if(!o.label)summary.setAttribute('aria-label',names[type]);
     const body=node('div',{width:type==='sidebar'?o.width+'px':'auto',maxWidth:'100%',paddingTop:'10px',whiteSpace:'pre-line'});
     if(type==='sidebar')body.className='ep-section-list';

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <link rel="stylesheet" href="css/style.css?v=studio1">
+  <link rel="stylesheet" href="css/style.css?v=starter1">
 </head>
 <body>
   <aside id="left" aria-label="Workspace sidebar">
-    <div class="rail-head"><button id="home" aria-label="EditPage home">EditPage</button><button id="menu" aria-label="Workspace menu" aria-controls="sections" aria-expanded="true"><span class="sign"></span></button></div>
+    <div class="rail-head"><button id="home" aria-label="EditPage home">EditPage</button></div>
     <nav id="sections" aria-label="Workspace sections">
       <details><summary>Repository</summary><div>
         <form id="connect" autocomplete="off">
@@ -16,19 +16,29 @@
           <label>Access token<input id="token" type="password" placeholder="Optional for public repositories"></label>
           <div class="actions"><button>Pull site</button><button id="push" type="button" disabled>Push page</button></div>
         </form>
-        <button id="export" disabled>Download HTML</button><ul id="notes"></ul>
+        <button id="export" disabled>Download HTML</button>
+        <button id="starter-open" type="button">Create starter page</button>
+        <form id="starter" hidden>
+          <label>Site title<input name="title" maxlength="160" required></label>
+          <label>Branch<input name="branch" required></label>
+          <label>Publishing folder<select name="folder"><option value="">Repository root</option><option value="docs">docs</option></select></label>
+          <p id="starter-files"></p>
+          <button type="submit">Generate and push files</button>
+          <a id="pages-settings" target="_blank" rel="noopener">GitHub Pages settings</a>
+        </form>
+        <p id="starter-status" role="status"></p><ul id="notes"></ul>
       </div></details>
       <details id="style-panel"><summary>Page Style</summary><div>
         <form id="theme">
           <label>Page font<select name="font"></select></label>
           <label>Background colour<input type="color" name="background"></label>
-          <fieldset><legend>Element colours</legend><div id="swatches"></div><button id="add-colour" type="button">+ Add colour</button></fieldset>
+          <fieldset><legend>Element colours</legend><div id="swatches"></div><button id="add-colour" type="button">Add colour</button></fieldset>
           <label>Primary radius (px)<input name="primary" type="number" min="0" max="999" required></label>
           <label>Secondary radius (px)<input name="secondary" type="number" min="0" max="999" required></label>
           <button type="submit">Apply page style</button>
         </form>
       </div></details>
-      <details><summary>Add Elements</summary><div id="elements"><p>Drag an element onto the preview, or click to configure it.</p></div></details>
+      <details><summary>Add</summary><div id="elements"><p>Drag an element onto the preview, or click to configure it.</p></div></details>
       <details><summary>Files</summary><div><ul id="tree"></ul></div></details>
       <details id="settings"><summary>Preview Settings</summary><div>
         <div class="seg" role="group" aria-label="Preview width"><button data-w="100%" aria-pressed="true">Desktop</button><span aria-hidden="true">|</span><button data-w="390px" aria-pressed="false">Mobile</button></div>
@@ -46,6 +56,6 @@
       <div id="drop-layer" hidden></div>
     </div>
   </main>
-  <script type="module" src="js/main.js?v=studio1"></script>
+  <script type="module" src="js/main.js?v=starter1"></script>
 </body>
 </html>

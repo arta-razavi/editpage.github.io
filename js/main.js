@@ -1,6 +1,7 @@
+import {starterFiles,pushStarter} from './starter.js';
 import {fonts, readTheme, writeTheme, themeControls} from './theme.js';
 import {enableMovement, placementRule} from './move.js';
-import { component, names, sidebarCSS, disclosureCSS } from './components.js?v=studio1';
+import { component, names, sidebarCSS, disclosureCSS } from './components.js?v=starter1';
 // EditPage v1: pull a repo, preview it exactly as GitHub Pages would serve it, select elements.
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -27,7 +28,7 @@ async function gh(path) {
   const r = await fetch(API + path, { headers });
   if (!r.ok) {
     const why = { 401: 'GitHub rejected the token.', 404: 'Repository not found, or the token cannot access it.', 403: 'GitHub refused the request. You may have hit the rate limit; adding a token raises it.' };
-    throw new Error(why[r.status] || 'GitHub error ' + r.status);
+    throw Object.assign(new Error(why[r.status] || 'GitHub error ' + r.status), {status:r.status});
   }
   return r.json();
 }
@@ -217,8 +218,7 @@ function check() {
   $('#notes').replaceChildren(...w.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
 }
 
-$('#connect').addEventListener('submit', async (e) => {
-  e.preventDefault();
+async function pullSite(target={}) {
   const r = parseRepo($('#repo').value);
   if (!r) return say('Enter a repository like owner/repo or a GitHub link.', true);
   S.token = $('#token').value.trim();
@@ -231,20 +231,29 @@ $('#connect').addEventListener('submit', async (e) => {
       const root = info.name.toLowerCase() === (r.owner + '.github.io').toLowerCase();
       publishedUrl = 'https://' + r.owner + '.github.io/' + (root ? '' : encodeURIComponent(info.name) + '/');
     }
-    const tr = await gh(`/repos/${r.owner}/${r.repo}/git/trees/${info.default_branch}?recursive=1`);
-    Object.assign(S, r, { branch: info.default_branch, tree: tr.tree.filter((n) => n.type === 'blob'), cache: new Map() });
+    const branch=target.branch||info.default_branch;
+    let tr;
+    try {tr=await gh(`/repos/${r.owner}/${r.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`);}
+    catch(error){if(error.status!==409)throw error;tr={tree:[]};}
+    Object.assign(S, r, { branch, tree: tr.tree.filter((n) => n.type === 'blob'), cache: new Map() });
     renderTree(); check();
-    const start = S.tree.find((n) => n.path === 'index.html') || S.tree.find((n) => isHtml(n.path));
+    const start = S.tree.find((n) => n.path === (target.path||'index.html')) || S.tree.find((n) => isHtml(n.path));
     S.page = start?.path || null;
     mark();
-    if(S.page) await loadTheme(S.page);
+    if(!S.page){
+      clearInterval(readyTimer);clearTool();S.sel=null;showingPublished=false;
+      frame.hidden=true;frame.removeAttribute('src');$('#empty').hidden=false;hov.hidden=pick.hidden=true;
+      return say('No HTML page found. Choose Create starter page under Repository.');
+    }
+    await loadTheme(S.page);
     if (publishedUrl && !$('#select').checked && $('#scripts').checked) {
       if (draft(S.page)) await open(S.page);
       else if (!showingPublished || frame.src !== publishedUrl) openPublished();
     } else if (start) await open(start.path);
     else say('No HTML files found in this repository.', true);
   } catch (err) { say(err.message, true); }
-});
+}
+$('#connect').onsubmit=e=>{e.preventDefault();pullSite();};
 
 $('#scripts').addEventListener('change', () => publishedUrl && !$('#select').checked && $('#scripts').checked ? openPublished() : S.page && open(S.page));
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
@@ -253,7 +262,7 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
   setTimeout(redraw, 0);
 }));
 
-// A single open section moves its heading to the top of the rail.
+// The compact rail keeps every section label available.
 const sections=$('#sections');
 const panels=[...sections.querySelectorAll(':scope > details')];
 const disclosureStyle=document.createElement('style');
@@ -266,15 +275,8 @@ panels.forEach(panel=>{
     for(const other of panels) if(other!==panel)other.open=false;
   });
 });
-function setMenu(open) {
-  if(!open) panels.forEach(panel=>panel.open=false);
-  sections.hidden=!open;
-  $('#left').classList.toggle('closed',!open);
-  $('#menu').setAttribute('aria-expanded',String(open));
-}
-$('#menu').onclick=()=>setMenu(sections.hidden);
 $('#home').onclick=()=>{
-  setMenu(false); clearTool(); S.sel=null;
+  panels.forEach(panel=>panel.open=false); clearTool(); S.sel=null;
   hov.hidden=pick.hidden=true;
 };
 const themeForm=$('#theme');
@@ -354,7 +356,7 @@ function field(name, value, caption=fieldLabels[name]) {
 function configure(type, opts={}, previous=null, existing=false) {
   const page=S.page;
   if(!page) {say('Pull a repository and open an HTML page first.',true);return;}
-  const defaults={label:type==='toolbar'?'Home | About':type==='sidebar'?'':names[type],font:pageTheme.font,size:type==='header'?24:15,color:pageTheme.colors[0],bg:pageTheme.colors[1]||pageTheme.colors[0],radiusMode:'primary',width:240,height:144,body:'Contents',...opts};
+  const defaults={label:type==='toolbar'?'Home | About':names[type],font:pageTheme.font,size:type==='header'?24:15,color:pageTheme.colors[0],bg:pageTheme.colors[1]||pageTheme.colors[0],radiusMode:'primary',width:240,height:144,body:'Contents',...opts};
   properties.replaceChildren(title);
   title.textContent=(previous?'Edit ':'Add ')+names[type];
   tool={type,previous,existing,key:draftKey(page),defaults};
@@ -554,4 +556,79 @@ $('#push').onclick=async()=>{
     }
   }catch(error){say(error.message,true);}
   finally{mark();}
+};
+
+// Starter creation works before the first pull, including for a repository with no commits.
+const starterForm=$('#starter');
+const starterStatus=$('#starter-status');
+const starterButton=$('#starter-open');
+let starterRepo=null;
+let starterBusy=false;
+function starterRequest(repo,token) {
+  const base=API+'/repos/'+encodeURIComponent(repo.owner)+'/'+encodeURIComponent(repo.repo);
+  const headers={Accept:'application/vnd.github+json'};
+  if(token)headers.Authorization='Bearer '+token;
+  return (path,options={})=>fetch(base+path,{...options,headers:{...headers,...(options.body?{'Content-Type':'application/json'}:{})}});
+}
+function showStarterFiles() {
+  const f=starterForm.elements;
+  const files=starterFiles(f.title.value.trim(),f.folder.value);
+  $('#starter-files').textContent=starterRepo.owner+'/'+starterRepo.repo+' · '+f.branch.value+' · '+files.map(file=>file.path).join(', ');
+}
+starterForm.oninput=()=>{if(starterRepo)showStarterFiles();};
+$('#repo').addEventListener('input',()=>{
+  starterRepo=null;starterForm.hidden=true;starterStatus.textContent='';
+});
+starterButton.onclick=async()=>{
+  if(starterBusy)return;
+  const input=$('#repo').value;
+  const repo=parseRepo(input);
+  if(!repo){starterStatus.textContent='Enter a GitHub repository link first.';$('#repo').focus();return;}
+  starterButton.disabled=true;starterForm.hidden=true;
+  starterStatus.textContent='Checking repository…';
+  try{
+    const request=starterRequest(repo,$('#token').value.trim());
+    const response=await request('');
+    if(!response.ok)throw Error('Could not open the repository ('+response.status+'). Check the link and access token.');
+    const info=await response.json();
+    let source=null;
+    if(info.has_pages){
+      const pages=await request('/pages');
+      if(pages.ok){
+        const settings=await pages.json();
+        if(settings.build_type!=='workflow')source=settings.source;
+      }
+    }
+    if(input!==$('#repo').value)return;
+    starterRepo={...repo,defaultBranch:info.default_branch,hasPages:info.has_pages};
+    const f=starterForm.elements;
+    f.title.value=info.name.replace(/\.github\.io$/i,'')||info.name;
+    f.branch.value=source?.branch||info.default_branch;
+    f.folder.value=source?.path==='/docs'?'docs':'';
+    $('#pages-settings').href='https://github.com/'+repo.owner+'/'+repo.repo+'/settings/pages';
+    showStarterFiles();starterForm.hidden=false;
+    starterStatus.textContent=info.has_pages&&!source?'Check that the branch and folder match your Pages deployment.':'';
+    f.title.focus();
+  }catch(error){if(input===$('#repo').value)starterStatus.textContent=error.message;}
+  finally{starterButton.disabled=false;}
+};
+starterForm.onsubmit=async event=>{
+  event.preventDefault();
+  if(starterBusy||!starterRepo)return;
+  const token=$('#token').value.trim();
+  if(!token){starterStatus.textContent='Enter a GitHub token with Contents write access for this repository.';$('#token').focus();return;}
+  const repo=starterRepo,f=starterForm.elements,branch=f.branch.value.trim(),title=f.title.value.trim();
+  if(!branch||!title){starterStatus.textContent='Enter a site title and branch.';return;}
+  const files=starterFiles(title,f.folder.value);
+  starterBusy=true;
+  const controls=[...starterForm.elements,starterButton,$('#repo'),$('#token'),$('#connect button[type=submit]')||$('#connect button')];
+  controls.forEach(control=>control.disabled=true);
+  try{
+    starterStatus.textContent='Creating starter files…';
+    await pushStarter({files,branch,defaultBranch:repo.defaultBranch,request:starterRequest(repo,token)});
+    starterStatus.textContent='Starter files are on '+branch+'.'+(repo.hasPages?'':' Select this branch and folder in GitHub Pages settings to publish.');
+    $('#select').checked=true;
+    await pullSite({branch,path:files[1].path});
+  }catch(error){starterStatus.textContent=error.message;}
+  finally{starterBusy=false;controls.forEach(control=>control.disabled=false);}
 };
