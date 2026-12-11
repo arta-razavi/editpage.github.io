@@ -2,59 +2,50 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <meta name="description" content="A lightweight visual editor for GitHub Pages sites.">
-  <link rel="stylesheet" href="css/style.css?v=elements2">
+  <link rel="stylesheet" href="css/style.css?v=studio1">
 </head>
 <body>
-  <header class="topbar">
-    <h1 class="brand">EditPage</h1>
-    <form id="properties" aria-label="Element toolbar"></form>
-    <button id="export" type="button" disabled>Download HTML</button>
-    <button id="push" type="button" disabled>Push page</button>
-
-  </header>
-
-  <main class="workspace">
-    <aside id="left" class="panel" aria-label="Library"><div id="tabs"></div><section id="repos"><details open><summary>Add Repo</summary>    <form id="connect" class="connect" autocomplete="off">
-      <input id="repo" placeholder="GitHub repository or Pages URL" aria-label="Repository link" required>
-      <input id="token" type="password" placeholder="Access token (optional, kept in memory only)" aria-label="Access token">
-      <button type="submit">Pull site</button>
-    </form></details>
-      <h2>Files</h2>
-      <ul id="notes" class="notes"></ul>
-      <ul id="tree" class="tree"></ul></section><section id="elements" hidden></section>
-    </aside>
-
-    <section class="stage" aria-label="Preview">
-      <div class="toolbar">
-        <div class="seg" role="group" aria-label="Preview width">
-          <button type="button" data-w="100%" aria-pressed="true">Desktop</button>
-          <button type="button" data-w="768px" aria-pressed="false">Tablet</button>
-          <button type="button" data-w="390px" aria-pressed="false">Phone</button>
-        </div>
-        <label class="check"><input type="checkbox" id="scripts" checked> Run site scripts</label>
-        <label class="check"><input type="checkbox" id="select"> Select elements</label>
-        <span id="status" role="status">Not connected</span>
-      </div>
-      <div class="canvas" id="canvas">
-        <div class="empty" id="empty">
-          <h2>Edit a GitHub Pages site without touching the code</h2>
-          <p>Paste the link to a repository under Add Repo and select <strong>Pull site</strong>. Paste a published Pages URL to preview its live layout and interactions.</p>
-          <p>Works with plain HTML, CSS and JavaScript sites. Turn on <strong>Select elements</strong> to inspect the repository source. Open Elements to add content, then download the edited HTML.</p>
-        </div>
-        <iframe id="frame" title="Site preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" allow="fullscreen" hidden></iframe>
-        <div id="hov" class="ov" hidden></div><div id="pick" class="ov pick" hidden></div>
-      </div>
-    </section>
-
-    <aside id="right" class="panel" aria-label="Selected element">
-      <h2>Selected</h2>
-      <div id="info" class="muted">Click an element in the preview.</div>
-    </aside>
+  <aside id="left" aria-label="Workspace sidebar">
+    <div class="rail-head"><button id="home" aria-label="EditPage home">EditPage</button><button id="menu" aria-label="Workspace menu" aria-controls="sections" aria-expanded="true"><span class="sign"></span></button></div>
+    <nav id="sections" aria-label="Workspace sections">
+      <details><summary>Repository</summary><div>
+        <form id="connect" autocomplete="off">
+          <label>Repository link<input id="repo" placeholder="owner/repo or Pages URL" required></label>
+          <label>Access token<input id="token" type="password" placeholder="Optional for public repositories"></label>
+          <div class="actions"><button>Pull site</button><button id="push" type="button" disabled>Push page</button></div>
+        </form>
+        <button id="export" disabled>Download HTML</button><ul id="notes"></ul>
+      </div></details>
+      <details id="style-panel"><summary>Page Style</summary><div>
+        <form id="theme">
+          <label>Page font<select name="font"></select></label>
+          <label>Background colour<input type="color" name="background"></label>
+          <fieldset><legend>Element colours</legend><div id="swatches"></div><button id="add-colour" type="button">+ Add colour</button></fieldset>
+          <label>Primary radius (px)<input name="primary" type="number" min="0" max="999" required></label>
+          <label>Secondary radius (px)<input name="secondary" type="number" min="0" max="999" required></label>
+          <button type="submit">Apply page style</button>
+        </form>
+      </div></details>
+      <details><summary>Add Elements</summary><div id="elements"><p>Drag an element onto the preview, or click to configure it.</p></div></details>
+      <details><summary>Files</summary><div><ul id="tree"></ul></div></details>
+      <details id="settings"><summary>Preview Settings</summary><div>
+        <div class="seg" role="group" aria-label="Preview width"><button data-w="100%" aria-pressed="true">Desktop</button><span aria-hidden="true">|</span><button data-w="390px" aria-pressed="false">Mobile</button></div>
+        <label class="check"><input type="checkbox" id="scripts" checked> Run scripts</label>
+        <label class="check"><input type="checkbox" id="select"> Select elements</label><small>Drag an element in the preview to move it. Hold Shift to move without snapping.</small>
+      </div></details>
+    </nav>
+  </aside>
+  <main class="stage">
+    <header class="topbar"><form id="properties" aria-label="Element toolbar"></form><span id="status" role="status">No repository open</span></header>
+    <div class="canvas" id="canvas">
+      <div class="empty" id="empty"><h1>Open a GitHub Pages site</h1><p>Choose Repository and pull a site to start editing.</p></div>
+      <iframe id="frame" title="Site preview" sandbox="allow-same-origin" allow="fullscreen" hidden></iframe>
+      <div id="hov" class="ov" hidden></div><div id="pick" class="ov pick" hidden></div>
+      <div id="drop-layer" hidden></div>
+    </div>
   </main>
-
-  <script type="module" src="js/main.js?v=elements3"></script>
+  <script type="module" src="js/main.js?v=studio1"></script>
 </body>
 </html>

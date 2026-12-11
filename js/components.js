@@ -1,7 +1,18 @@
 // The editor chrome and the exported elements use the same native HTML factories.
 // Inline component styles travel with the HTML when it is downloaded.
 export const names = {button:'Button',text:'Text box',image:'Image box',header:'Header with line',window:'Custom window',toolbar:'Toolbar',sidebar:'Sidebar',toggle:'Toggle list'};
-export const sidebarCSS = `
+export const disclosureCSS = `
+.ep-disclosure>summary {display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:38px;list-style:none;cursor:pointer;position:relative}
+.ep-disclosure>summary::-webkit-details-marker {display:none}
+.ep-disclosure>summary::after,.ep-disclosure>summary::before {content:"";width:12px;height:1.5px;background:currentColor}
+.ep-disclosure>summary::before {position:absolute;right:0;top:calc(50% - .75px);transform:rotate(90deg);transition:transform .2s ease}
+.ep-disclosure[open]>summary::before {transform:rotate(0)}
+.ep-section-list:has(>.ep-disclosure[open])>.ep-disclosure:not([open]) {display:none}
+.ep-disclosure[open]>div {animation:ep-reveal .2s ease}
+@keyframes ep-reveal {from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.ep-disclosure>summary::before,.ep-disclosure[open]>div{animation:none;transition:none}}
+`;
+export const sidebarCSS = disclosureCSS+`
 details.ep-sidebar { height:100%; width:fit-content; }
 details.ep-sidebar:not([open]) { writing-mode:vertical-rl; }
 @media(max-width:900px){details.ep-sidebar:not([open]){writing-mode:horizontal-tb}}
@@ -29,8 +40,8 @@ function linkedText(el, text) {
 }
 export function component(type, options = {}) {
   const o = {label:names[type],size:15,font,color:'#202433',bg:'#ffffff',width:240,height:144,...options};
-  const textStyle = {fontFamily:o.font,fontSize:o.size+'px',color:o.color,lineHeight:'1.4',boxSizing:'border-box'};
-  const box = {...textStyle,backgroundColor:o.bg,border:'1px solid #d5d9e2',borderRadius:'6px',padding:'7px 12px'};
+  const textStyle = {fontFamily:o.pageFont?'var(--ep-font, '+o.font+')':o.font,fontSize:o.size+'px',color:o.color,lineHeight:'1.4',boxSizing:'border-box'};
+  const box = {...textStyle,backgroundColor:o.bg,border:'1px solid #d5d9e2',borderRadius:o.radiusMode?'var(--ep-'+(o.radiusMode==='secondary'?'secondary':'primary')+', '+(Number(o.radius)||0)+'px)':'6px',padding:'7px 12px'};
   let el;
   if (type === 'button' || (type === 'text' && o.buttonMode)) {
     el = node(o.href ? 'a' : 'button',type==='text' ? {...textStyle,background:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,display:'inline-block',textDecoration:'none',cursor:'pointer'});
@@ -46,11 +57,14 @@ export function component(type, options = {}) {
     });
   } else if (type === 'sidebar' || type === 'toggle') {
     el=node('details',{...box,alignSelf:'stretch',maxWidth:'100%',overflow:'auto'});
-    if(type==='sidebar') el.className='ep-sidebar';
-    el.open=true;
+    el.className=type==='sidebar'?'ep-disclosure ep-drawer':'ep-disclosure';
+    if(type==='sidebar') el.style.width=o.width+'px';
+    el.open=type==='sidebar';
     const summary=node('summary',{cursor:'pointer',fontWeight:'600'});
     summary.textContent=o.label;
+    if(!o.label)summary.setAttribute('aria-label',names[type]);
     const body=node('div',{width:type==='sidebar'?o.width+'px':'auto',maxWidth:'100%',paddingTop:'10px',whiteSpace:'pre-line'});
+    if(type==='sidebar')body.className='ep-section-list';
     linkedText(body,o.body || '');
     el.append(summary,body);
   } else if (type === 'window' || type === 'image') {

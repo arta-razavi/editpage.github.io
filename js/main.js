@@ -1,4 +1,6 @@
-import { component, names, sidebarCSS } from './components.js?v=elements2';
+import {fonts, readTheme, writeTheme, themeControls} from './theme.js';
+import {enableMovement, placementRule} from './move.js';
+import { component, names, sidebarCSS, disclosureCSS } from './components.js?v=studio1';
 // EditPage v1: pull a repo, preview it exactly as GitHub Pages would serve it, select elements.
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -100,7 +102,6 @@ function openPublished() {
   frame.src = publishedUrl;
   frame.hidden = false;
   $('#empty').hidden = true;
-  $('#info').textContent = 'Turn on Select elements to inspect the repository source.';
   say('Published preview');
 }
 
@@ -111,6 +112,8 @@ async function open(path) {
   frame.setAttribute('sandbox', 'allow-same-origin');
   S.sel = null;
   S.page = path; mark();
+  await loadTheme(path);
+  if(S.page!==path)return;
   say('Loading ' + path + '...');
   const previewURL = new URL(`__p/${S.sid}.0/${enc(path)}`, document.baseURI).href;
   const previousDocument = frame.contentDocument;
@@ -138,36 +141,6 @@ function place(div, el) {
 }
 const redraw = () => { place(pick, S.sel); if (!S.sel) hov.hidden = true; };
 
-function cssPath(el) {
-  const p = [];
-  for (; el && el.nodeType === 1 && el !== el.ownerDocument.documentElement; el = el.parentElement) {
-    let i = 1, s = el;
-    while ((s = s.previousElementSibling)) i++;
-    p.unshift(el.tagName.toLowerCase() + ':nth-child(' + i + ')');
-  }
-  return p.join(' > ');
-}
-
-function showInfo(el) {
-  const r = el.getBoundingClientRect(), cls = el.getAttribute('class') || '';
-  const rows = [['Element', `<${el.tagName.toLowerCase()}>`], ['Id', el.id || 'none'], ['Classes', cls || 'none'],
-    ['Size', `${Math.round(r.width)} x ${Math.round(r.height)}px`], ['Text', (el.childElementCount ? '' : el.textContent).trim().slice(0, 120) || 'none'], ['Path', cssPath(el)]];
-  const dl = document.createElement('dl');
-  for (const [k, v] of rows) {
-    const dt = Object.assign(document.createElement('dt'), { textContent: k });
-    const dd = document.createElement('dd'), c = document.createElement('code');
-    c.textContent = v; dd.append(c); dl.append(dt, dd);
-  }
-  const out = [dl];
-  const a = el.closest('a[href]'), target = a && resolve(S.page, a.getAttribute('href'));
-  if (target && S.tree.some((n) => n.path === target && isHtml(n.path))) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `Open ${target}` });
-    b.addEventListener('click', () => open(target));
-    out.push(b);
-  }
-  $('#info').replaceChildren(...out);
-}
-
 // Runs on every page load in the preview. The preview is same-origin, so the editor reads its DOM directly
 // and draws its outlines in its own overlay, leaving the site's own markup untouched.
 function connectPreview() {
@@ -177,19 +150,29 @@ function connectPreview() {
   if (!doc?.body || connectedDocument === doc || !doc.URL.startsWith(new URL('__p/', document.baseURI).href)) return;
   clearInterval(readyTimer);
   connectedDocument = doc;
+  const movementStyles=doc.createElement('style');
+  movementStyles.dataset.editpageTransient='';
+  movementStyles.textContent='[data-editpage-id],p,h1,h2,h3,h4,h5,h6,a,button,img,figure {touch-action:none}';
+  movementStyles.disabled=!$('#select').checked;
+  doc.head.append(movementStyles);
+  movementStyles.disabled=!$('#select').checked;
   const rest = decodeURIComponent(frame.contentWindow.location.pathname.slice(base.length));
   const page = rest.slice(rest.indexOf('/') + 1);
   S.page = !page || page.endsWith('/') ? page + 'index.html' : page;
   S.sel = null; hov.hidden = pick.hidden = true; mark();
   say((draft(S.page) ? 'Local draft · ' : '') + S.page);
-  $('#info').textContent = 'Click an element in the preview.';
   doc.addEventListener('mouseover', (e) => place(hov, e.target), true);
   doc.addEventListener('mouseleave', () => { hov.hidden = true; });
   doc.addEventListener('scroll', redraw, true);
+  enableMovement(doc,{
+    enabled:()=>$('#select').checked,
+    select:el=>{S.sel=el;editSelection(el);},
+    save:saveMovement,redraw
+  });
   doc.addEventListener('click', (e) => {
     if (!$('#select').checked) return;
     e.preventDefault(); e.stopPropagation();
-    S.sel = e.target.closest('[data-editpage-id]') || e.target; place(pick, S.sel); showInfo(S.sel); editSelection(S.sel);
+    S.sel = e.target.closest('[data-editpage-id]') || e.target; place(pick, S.sel);  editSelection(S.sel);
   }, true);
   restoreSelection();
 }
@@ -197,6 +180,8 @@ frame.addEventListener('load',connectPreview);
 addEventListener('resize', redraw);
 $('#select').addEventListener('change', () => {
   clearTool();
+  const movementStyles=frame.contentDocument?.querySelector('style[data-editpage-transient]');
+  if(movementStyles)movementStyles.disabled=!$('#select').checked;
   if (draft(S.page) && !showingPublished) { hov.hidden = pick.hidden = true; return; }
   if (publishedUrl && !$('#select').checked && $('#scripts').checked) return openPublished();
   if (showingPublished && S.page) return open(S.page);
@@ -212,7 +197,7 @@ function renderTree() {
     const li = document.createElement('li');
     li.style.paddingLeft = depth * 12 + 'px';
     if (isHtml(n.path)) {
-      const b = component('button',{label:name});
+      const b = document.createElement('button'); b.textContent=name;
       b.dataset.path = n.path;
       b.addEventListener('click', () => { $('#select').checked = true; open(n.path); });
       li.append(b);
@@ -252,6 +237,7 @@ $('#connect').addEventListener('submit', async (e) => {
     const start = S.tree.find((n) => n.path === 'index.html') || S.tree.find((n) => isHtml(n.path));
     S.page = start?.path || null;
     mark();
+    if(S.page) await loadTheme(S.page);
     if (publishedUrl && !$('#select').checked && $('#scripts').checked) {
       if (draft(S.page)) await open(S.page);
       else if (!showingPublished || frame.src !== publishedUrl) openPublished();
@@ -260,23 +246,6 @@ $('#connect').addEventListener('submit', async (e) => {
   } catch (err) { say(err.message, true); }
 });
 
-for (const id of ['export','push']) {
-  const original=document.getElementById(id);
-  const button=component('button',{label:original.textContent});
-  button.id=id;
-  button.disabled=original.disabled;
-  original.replaceWith(button);
-}
-const widths=$('.seg');
-const widthOptions=[...widths.children];
-const widthToolbar=component('toolbar',{label:widthOptions.map(b=>b.textContent).join(' | ')});
-widthToolbar.className='seg';
-widthToolbar.setAttribute('aria-label','Preview width');
-widthToolbar.querySelectorAll('button').forEach((button,i)=>{
-  button.dataset.w=widthOptions[i].dataset.w;
-  button.setAttribute('aria-pressed',widthOptions[i].getAttribute('aria-pressed'));
-});
-widths.replaceWith(widthToolbar);
 $('#scripts').addEventListener('change', () => publishedUrl && !$('#select').checked && $('#scripts').checked ? openPublished() : S.page && open(S.page));
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.seg button').forEach((o) => o.setAttribute('aria-pressed', o === b));
@@ -284,35 +253,75 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
   setTimeout(redraw, 0);
 }));
 
-// The chrome uses the same components as the palette.
-const sharedStyles=document.createElement('style');
-sharedStyles.textContent=sidebarCSS;
-document.head.append(sharedStyles);
-for (const [id, label, width] of [['left','Library',200],['right','Inspector',230]]) {
-  const panel = document.getElementById(id);
-  const sidebar = component('sidebar',{label,width});
-  sidebar.lastElementChild.replaceChildren(...panel.childNodes);
-  panel.append(sidebar);
+// A single open section moves its heading to the top of the rail.
+const sections=$('#sections');
+const panels=[...sections.querySelectorAll(':scope > details')];
+const disclosureStyle=document.createElement('style');
+disclosureStyle.textContent=disclosureCSS;document.head.append(disclosureStyle);
+sections.classList.add('ep-section-list');
+panels.forEach(panel=>{
+  panel.classList.add('ep-disclosure');
+  panel.name='editpage-workspace';
+  panel.querySelector('summary').addEventListener('click',()=>{
+    for(const other of panels) if(other!==panel)other.open=false;
+  });
+});
+function setMenu(open) {
+  if(!open) panels.forEach(panel=>panel.open=false);
+  sections.hidden=!open;
+  $('#left').classList.toggle('closed',!open);
+  $('#menu').setAttribute('aria-expanded',String(open));
 }
-const repoDetails = $('#repos details');
-const repoToggle = component('toggle',{label:'Add Repo'});
-repoToggle.lastElementChild.append($('#connect'));
-repoDetails.replaceWith(repoToggle);
-const pullButton = component('button',{label:'Pull site'});
-pullButton.type='submit';
-$('#connect button').replaceWith(pullButton);
-const tabs = component('toolbar',{label:'Repositories | Elements'});
-$('#tabs').append(tabs);
-const tabButtons = [...tabs.querySelectorAll('button')];
-function switchTab(elements) {
-  $('#repos').hidden = elements;
-  $('#elements').hidden = !elements;
-  tabButtons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===Number(elements))));
+$('#menu').onclick=()=>setMenu(sections.hidden);
+$('#home').onclick=()=>{
+  setMenu(false); clearTool(); S.sel=null;
+  hov.hidden=pick.hidden=true;
+};
+const themeForm=$('#theme');
+const repoThemeKey=()=>JSON.stringify(['EditPage style',S.owner,S.repo,S.branch]);
+let pageTheme=readTheme('');
+const showTheme=themeControls(themeForm,async values=>{
+  if(!S.page)return say('Pull a repository and open an HTML page first.',true);
+  const page=S.page,key=draftKey(page);
+  try {
+    const raw=await bytes(page);
+    if(!raw || key!==draftKey(S.page))return;
+    const html=writeTheme(new TextDecoder().decode(raw),values);
+    localStorage.setItem(key,html);
+    localStorage.setItem(repoThemeKey(),JSON.stringify(values));
+    pageTheme=values;showTheme(values);
+    await open(page);
+  } catch(error){say(error.message,true);}
+});
+showTheme(pageTheme);
+async function loadTheme(page) {
+  const key=draftKey(page);
+  const raw=await bytes(page);
+  if(key!==draftKey(S.page))return;
+  pageTheme=readTheme(raw?new TextDecoder().decode(raw):'',localStorage.getItem(repoThemeKey()));
+  showTheme(pageTheme);
 }
-tabButtons.forEach((button,i)=>button.onclick=()=>switchTab(i===1));
-switchTab(false);
+async function saveMovement(el,value) {
+  const page=S.page,key=draftKey(page);
+  try{
+    const raw=await bytes(page);
+    if(!raw || key!==draftKey(S.page) || el.ownerDocument!==frame.contentDocument)return;
+    const source=placementRule(new TextDecoder().decode(raw),el,value);
+    localStorage.setItem(key,source);
+    const doc=el.ownerDocument;
+    const rule=source.match(/<style data-editpage-placement="[^"]*">[^<]*<\/style>/g);
+    doc.querySelectorAll('style[data-editpage-placement]').forEach(n=>n.remove());
+    for(const css of rule||[])doc.head.insertAdjacentHTML('beforeend',css);
+    mark();redraw();say('Local draft · '+page);
+  }catch(error){say(error.message,true);}
+}
 
 const properties = $('#properties');
+const bar=component('toolbar',{label:'',bg:'#ffffff'});
+bar.className='property-bar';
+bar.setAttribute('aria-label','Editing controls');
+$('.topbar').append(bar);
+bar.replaceChildren(properties,$('#status'));
 let tool = null;
 const title = document.createElement('strong');
 const fieldLabels = {label:'Text',font:'Font',size:'Size (px)',color:'Text colour',bg:'Background',width:'Width (px)',height:'Height (px)',href:'Destination',src:'Image URL or path',body:'Contents',buttonMode:'Text button'};
@@ -323,15 +332,20 @@ function clearTool() {
 function field(name, value, caption=fieldLabels[name]) {
   const label=document.createElement('label');
   label.textContent=caption;
-  const input=document.createElement(name==='font'?'select':'input');
+  const input=document.createElement(['font','color','bg','radiusMode'].includes(name)?'select':'input');
   input.name=name;
   if(name==='font') {
-    for(const family of ['system-ui, sans-serif','Arial, sans-serif','Georgia, serif','monospace']) input.add(new Option(family.split(',')[0],family));
+    for(const family of fonts) input.add(new Option(family.split(',')[0],family));
   } else if(name==='buttonMode') {
     input.type='checkbox';input.checked=!!value;
   } else if(['size','width','height'].includes(name)) {
     input.type='number';input.min=1;input.max=name==='size'?256:8192;input.required=true;
-  } else if(['color','bg'].includes(name)) input.type='color';
+  } else if(['color','bg'].includes(name)) {
+    for(const color of pageTheme.colors) input.add(new Option(color,color));
+    if(!pageTheme.colors.includes(value)) value=name==='bg'?(pageTheme.colors[1]||pageTheme.colors[0]):pageTheme.colors[0];
+  } else if(name==='radiusMode') {
+    input.add(new Option('Primary','primary'));input.add(new Option('Secondary','secondary'));
+  }
   if(name!=='buttonMode') input.value=value ?? '';
   if(name==='href') input.placeholder=tool.type==='toolbar'?'#home | about.html':'#section or about.html';
   label.append(input);properties.append(label);
@@ -340,7 +354,7 @@ function field(name, value, caption=fieldLabels[name]) {
 function configure(type, opts={}, previous=null, existing=false) {
   const page=S.page;
   if(!page) {say('Pull a repository and open an HTML page first.',true);return;}
-  const defaults={label:type==='toolbar'?'Home | About':names[type],font:'system-ui, sans-serif',size:type==='header'?24:15,color:'#202433',bg:'#ffffff',width:240,height:144,body:'Contents',...opts};
+  const defaults={label:type==='toolbar'?'Home | About':type==='sidebar'?'':names[type],font:pageTheme.font,size:type==='header'?24:15,color:pageTheme.colors[0],bg:pageTheme.colors[1]||pageTheme.colors[0],radiusMode:'primary',width:240,height:144,body:'Contents',...opts};
   properties.replaceChildren(title);
   title.textContent=(previous?'Edit ':'Add ')+names[type];
   tool={type,previous,existing,key:draftKey(page),defaults};
@@ -348,7 +362,10 @@ function configure(type, opts={}, previous=null, existing=false) {
   if(!['window','image'].includes(type)){
     field('font',defaults.font);field('size',defaults.size);field('color',defaults.color);
   }
-  if(!['text','header'].includes(type)) field('bg',defaults.bg);
+  if(!['text','header'].includes(type)) {
+    field('bg',defaults.bg);
+    if(!existing)field('radiusMode',defaults.radiusMode,'Corners');
+  }
   if(['sidebar','window','image'].includes(type)) field('width',defaults.width);
   if(['window','image'].includes(type)) field('height',defaults.height);
   if(type==='image') field('src',defaults.src);
@@ -362,11 +379,32 @@ function configure(type, opts={}, previous=null, existing=false) {
   const apply=component('button',{label:previous?'Apply changes':'Insert'});
   apply.type='submit';properties.append(apply);
 }
+let dragType=null, dropPoint=null, pendingDrop=null;
+const dropLayer=$('#drop-layer');
+function stopPaletteDrag(){dragType=null;dropLayer.hidden=true;}
 for(const [type,label] of Object.entries(names)){
-  const button=component('button',{label});
-  button.onclick=()=>configure(type);
+  const button=document.createElement('button');
+  button.textContent=label;button.draggable=true;
+  button.onclick=()=>{dropPoint=null;configure(type);};
+  button.ondragstart=e=>{
+    if(!S.page){e.preventDefault();say('Open an HTML page first.',true);return;}
+    dragType=type;e.dataTransfer.setData('text/plain',label);e.dataTransfer.effectAllowed='copy';
+    dropLayer.hidden=false;
+  };
+  button.ondragend=stopPaletteDrag;
   $('#elements').append(button);
 }
+dropLayer.ondragover=e=>{if(dragType){e.preventDefault();e.dataTransfer.dropEffect='copy';}};
+dropLayer.ondrop=e=>{
+  e.preventDefault();
+  const type=dragType,rect=frame.getBoundingClientRect();
+  stopPaletteDrag();
+  if(!type || e.clientX<rect.left || e.clientX>rect.right)return;
+  const doc=frame.contentDocument;
+  dropPoint={x:e.clientX-rect.left+(doc?.defaultView?.scrollX||0),y:e.clientY-rect.top+(doc?.defaultView?.scrollY||0)};
+  configure(type);
+  properties.requestSubmit();
+};
 function editSelection(el){
   clearTool();
   if(el.dataset.editpageId && el.dataset.editpageOptions) {
@@ -382,7 +420,8 @@ function replaceOnce(source, old, replacement) {
   return source.slice(0,start)+replacement+source.slice(start+old.length);
 }
 function withSidebarStyle(source) {
-  if(source.includes('<style data-editpage-sidebar>')) return source;
+  const prior=/<style data-editpage-sidebar>[^<]*<\/style>/;
+  if(prior.test(source))return source.replace(prior,()=>'<style data-editpage-sidebar>'+sidebarCSS+'</style>');
   const style='<style data-editpage-sidebar>'+sidebarCSS+'</style>';
   const headEnd=source.search(/<\/head\s*>/i);
   return headEnd<0 ? insertBeforeBodyEnd(source,style) : source.slice(0,headEnd)+style+source.slice(headEnd);
@@ -404,12 +443,20 @@ properties.onsubmit=async event=>{
   if(!action||draftKey(S.page)!==action.key)return;
   const page=S.page;
   const options=Object.fromEntries(new FormData(properties));
+  const placement=dropPoint;dropPoint=null;
+  if(options.radiusMode)options.radius=pageTheme[options.radiusMode];
+  options.pageFont=options.font===pageTheme.font;
   options.buttonMode=!!properties.elements.buttonMode?.checked;
   try {
     const raw=await bytes(page);
     if(!raw||action!==tool||action.key!==draftKey(S.page))return;
     let source=new TextDecoder().decode(raw);
     let el=component(action.type,options);
+    if(action.previous && !action.existing){
+      // Preserve the absolute placement of a palette drop across property edits.
+      for(const property of ['position','left','top']) if(action.previous.style[property]) el.style[property]=action.previous.style[property];
+    }
+    if(placement)Object.assign(el.style,{position:'absolute',left:placement.x+'px',top:placement.y+'px'});
     if(action.existing){
       const old=action.previous;
       const copy=old.cloneNode(false);
@@ -425,7 +472,7 @@ properties.onsubmit=async event=>{
       el.dataset.editpageType=action.type;
       el.dataset.editpageOptions=JSON.stringify(options);
     }
-    if(action.type==='sidebar') source=withSidebarStyle(source);
+    if(['sidebar','toggle'].includes(action.type)) source=withSidebarStyle(source);
     if(action.previous){
       const before=childContainer(action.previous), after=childContainer(el);
       if(before && after) {
@@ -440,9 +487,9 @@ properties.onsubmit=async event=>{
       }
       // Native disclosure controls can change their open state during use.
       const old=action.previous.cloneNode(true);
-      if(old.matches('details[data-editpage-id]'))old.open=true;
+      if(old.matches('details[data-editpage-id]') && !source.includes(old.outerHTML))old.open=!old.open;
       source=replaceOnce(source,old.outerHTML,el.outerHTML);
-    } else if(S.sel?.isConnected && S.sel.ownerDocument===frame.contentDocument && source.includes(S.sel.outerHTML)){
+    } else if(!placement && S.sel?.isConnected && S.sel.ownerDocument===frame.contentDocument && source.includes(S.sel.outerHTML)){
       const parent=S.sel.cloneNode(true), container=childContainer(parent);
       if(container) container.append(el.cloneNode(true));
       source=replaceOnce(source,S.sel.outerHTML,container ? parent.outerHTML : S.sel.outerHTML+'\n'+el.outerHTML);
@@ -450,6 +497,7 @@ properties.onsubmit=async event=>{
     localStorage.setItem(action.key,source);
     $('#select').checked=true;
     pendingSelection=el.dataset.editpageId||null;
+    pendingDrop=placement;
     await open(page);
   } catch(error){say(error.message,true);}
 };
@@ -459,7 +507,14 @@ function restoreSelection(){
   const el=frame.contentDocument?.querySelector('[data-editpage-id="'+CSS.escape(pendingSelection)+'"]');
   if(!el)return;
   pendingSelection=null;
-  S.sel=el;el.scrollIntoView({block:'nearest'});place(pick,el);showInfo(el);editSelection(el);
+  S.sel=el;
+  if(pendingDrop) {
+    const r=el.getBoundingClientRect(),w=el.ownerDocument.defaultView;
+    const dx=Math.round(pendingDrop.x-r.left-w.scrollX),dy=Math.round(pendingDrop.y-r.top-w.scrollY);
+    if(dx||dy)saveMovement(el,dx+'px '+dy+'px');
+    pendingDrop=null;
+  }
+  el.scrollIntoView({block:'nearest'});place(pick,el);editSelection(el);
 }
 $('#export').onclick=()=>{
   const html=draft(S.page);
@@ -474,7 +529,7 @@ $('#push').onclick=async()=>{
   const page=S.page, key=draftKey(page), html=draft(page);
   if(!html)return;
   const token=$('#token').value.trim();
-  if(!token){say('Enter a repository write token under Add Repo to push this page.',true);return;}
+  if(!token){say('Enter a repository write token under Repository to push this page.',true);return;}
   const target=S.owner+'/'+S.repo, branch=S.branch;
   const entry=S.tree.find(item=>item.path===page);
   if(!entry || !confirm('Commit '+page+' to '+target+' on '+branch+'?'))return;
