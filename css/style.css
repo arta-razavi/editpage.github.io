@@ -79,3 +79,22 @@ button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; b
 .ov { position: absolute; z-index: 2; pointer-events: none; outline: 2px dashed var(--accent); outline-offset: -2px; }
 .ov.pick { outline-style: solid; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .ov[hidden] { display: none; }
+
+.workspace {display:flex}
+.stage {flex:1;min-width:0}
+.panel {padding:0;max-width:38vw}
+.panel > details {height:100%}
+.panel > details:not([open]) {writing-mode:vertical-rl}
+.panel > details > div {white-space:normal!important}
+#properties,.topbar {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#properties {flex:1}
+#properties label {font-size:12px;display:grid;gap:2px}
+#properties input,#properties select {min-width:0;max-width:155px;font:inherit}
+#properties input[type=number] {max-width:65px}
+#properties input[type=color] {width:42px}
+#elements {display:grid;gap:6px;margin-top:12px}
+#elements[hidden],#repos[hidden] {display:none}
+#repos .connect {min-width:0;display:grid;gap:6px;margin:8px 0 15px}
+#repos summary {cursor:pointer}
+#tabs {margin-bottom:12px}
+@media(max-width:900px){.panel {max-width:100%}.panel > details:not([open]){writing-mode:horizontal-tb}.panel > details > div{width:100%!important}.canvas{height:70vh}.stage{flex:auto}}

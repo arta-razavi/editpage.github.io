@@ -1,3 +1,4 @@
+import { component, names } from './components.js';
 // EditPage v1: pull a repo, preview it exactly as GitHub Pages would serve it, select elements.
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -44,7 +45,7 @@ function parseRepo(v) {
 }
 
 // Raw bytes of a repo file. Public repos use raw.githubusercontent.com, which does not count against the API limit.
-async function bytes(path) {
+async function originalBytes(path) {
   const node = S.tree.find((n) => n.path === path);
   if (!node) return null;
   if (!S.cache.has(path)) {
@@ -55,6 +56,18 @@ async function bytes(path) {
     S.cache.set(path, await r.arrayBuffer());
   }
   return S.cache.get(path);
+}
+
+function draftKey(path) {
+  const sha = S.tree.find(n => n.path === path)?.sha;
+  return JSON.stringify(['EditPage', S.owner, S.repo, S.branch, path, sha]);
+}
+function draft(path) {
+  return path && localStorage.getItem(draftKey(path));
+}
+async function bytes(path) {
+  const saved = isHtml(path) && draft(path);
+  return saved ? new TextEncoder().encode(saved).buffer : originalBytes(path);
 }
 
 // The service worker asks for files here whenever the preview requests one.
@@ -76,6 +89,7 @@ function resolve(from, href) {
 
 // ---------- Preview ----------
 function openPublished() {
+  clearTool();
   showingPublished = true;
   S.sel = null;
   hov.hidden = pick.hidden = true;
@@ -89,16 +103,20 @@ function openPublished() {
 
 async function open(path) {
   try { await swReady; } catch (e) { return say(e.message, true); }
+  clearTool();
   showingPublished = false;
-  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
+  frame.setAttribute('sandbox', 'allow-same-origin');
+  S.sel = null;
   S.page = path; mark();
   say('Loading ' + path + '...');
-  frame.src = new URL(`__p/${S.sid}.${$('#scripts').checked ? 1 : 0}/${enc(path)}`, document.baseURI).href;
+  frame.src = new URL(`__p/${S.sid}.0/${enc(path)}`, document.baseURI).href;
   frame.hidden = false;
   $('#empty').hidden = true;
 }
 
 function mark() {
+  $('#export').disabled = !draft(S.page);
+  $('#push').disabled = !draft(S.page);
   document.querySelectorAll('#tree button').forEach((b) => (b.dataset.path === S.page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 }
 
@@ -151,7 +169,7 @@ frame.addEventListener('load', () => {
   const page = rest.slice(rest.indexOf('/') + 1);
   S.page = !page || page.endsWith('/') ? page + 'index.html' : page;
   S.sel = null; hov.hidden = pick.hidden = true; mark();
-  say(`${S.owner}/${S.repo}: ${S.page}`);
+  say((draft(S.page) ? 'Local draft · ' : '') + S.page);
   $('#info').textContent = 'Click an element in the preview.';
   doc.addEventListener('mouseover', (e) => place(hov, e.target), true);
   doc.addEventListener('mouseleave', () => { hov.hidden = true; });
@@ -159,11 +177,13 @@ frame.addEventListener('load', () => {
   doc.addEventListener('click', (e) => {
     if (!$('#select').checked) return;
     e.preventDefault(); e.stopPropagation();
-    S.sel = e.target; place(pick, S.sel); showInfo(S.sel);
+    S.sel = e.target.closest('[data-editpage-id]') || e.target; place(pick, S.sel); showInfo(S.sel); editSelection(S.sel);
   }, true);
 });
 addEventListener('resize', redraw);
 $('#select').addEventListener('change', () => {
+  clearTool();
+  if (draft(S.page) && !showingPublished) { hov.hidden = pick.hidden = true; return; }
   if (publishedUrl && !$('#select').checked && $('#scripts').checked) return openPublished();
   if (showingPublished && S.page) return open(S.page);
   hov.hidden = true; redraw();
@@ -219,7 +239,8 @@ $('#connect').addEventListener('submit', async (e) => {
     S.page = start?.path || null;
     mark();
     if (publishedUrl && !$('#select').checked && $('#scripts').checked) {
-      if (!showingPublished || frame.src !== publishedUrl) openPublished();
+      if (draft(S.page)) await open(S.page);
+      else if (!showingPublished || frame.src !== publishedUrl) openPublished();
     } else if (start) await open(start.path);
     else say('No HTML files found in this repository.', true);
   } catch (err) { say(err.message, true); }
@@ -231,3 +252,191 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
   frame.style.setProperty('--w', b.dataset.w);
   setTimeout(redraw, 0);
 }));
+
+// The chrome uses the same components as the palette.
+for (const [id, label, width] of [['left','Library',200],['right','Inspector',230]]) {
+  const panel = document.getElementById(id);
+  const sidebar = component('sidebar',{label,width});
+  sidebar.lastElementChild.replaceChildren(...panel.childNodes);
+  panel.append(sidebar);
+}
+const repoDetails = $('#repos details');
+const repoToggle = component('toggle',{label:'Add Repo'});
+repoToggle.lastElementChild.append($('#connect'));
+repoDetails.replaceWith(repoToggle);
+const pullButton = component('button',{label:'Pull site'});
+pullButton.type='submit';
+$('#connect button').replaceWith(pullButton);
+const tabs = component('toolbar',{label:'Repositories | Elements'});
+$('#tabs').append(tabs);
+const tabButtons = [...tabs.querySelectorAll('button')];
+function switchTab(elements) {
+  $('#repos').hidden = elements;
+  $('#elements').hidden = !elements;
+  tabButtons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===Number(elements))));
+}
+tabButtons.forEach((button,i)=>button.onclick=()=>switchTab(i===1));
+switchTab(false);
+
+const properties = $('#properties');
+let tool = null;
+const title = document.createElement('strong');
+const fieldLabels = {label:'Text',font:'Font',size:'Size (px)',color:'Text colour',bg:'Background',width:'Width (px)',height:'Height (px)',href:'Destination',src:'Image URL or path',body:'Contents',buttonMode:'Text button'};
+function clearTool() {
+  tool=null;
+  properties.replaceChildren();
+}
+function field(name, value, caption=fieldLabels[name]) {
+  const label=document.createElement('label');
+  label.textContent=caption;
+  const input=document.createElement(name==='font'?'select':'input');
+  input.name=name;
+  if(name==='font') {
+    for(const family of ['system-ui, sans-serif','Arial, sans-serif','Georgia, serif','monospace']) input.add(new Option(family.split(',')[0],family));
+  } else if(name==='buttonMode') {
+    input.type='checkbox';input.checked=!!value;
+  } else if(['size','width','height'].includes(name)) {
+    input.type='number';input.min=1;input.max=name==='size'?256:8192;input.required=true;
+  } else if(['color','bg'].includes(name)) input.type='color';
+  if(name!=='buttonMode') input.value=value ?? '';
+  if(name==='href') input.placeholder=tool.type==='toolbar'?'#home | about.html':'#section or about.html';
+  label.append(input);properties.append(label);
+  return label;
+}
+function configure(type, opts={}, previous=null, existing=false) {
+  const page=S.page;
+  if(!page) {say('Pull a repository and open an HTML page first.',true);return;}
+  const defaults={label:type==='toolbar'?'Home | About':names[type],font:'system-ui, sans-serif',size:type==='header'?24:15,color:'#202433',bg:'#ffffff',width:240,height:144,body:'Contents',...opts};
+  properties.replaceChildren(title);
+  title.textContent=(previous?'Edit ':'Add ')+names[type];
+  tool={type,previous,existing,key:draftKey(page),defaults};
+  if(type!=='window') field('label',defaults.label,type==='image'?'Alt text':type==='toolbar'?'Labels ( | )':'Text');
+  if(!['window','image'].includes(type)){
+    field('font',defaults.font);field('size',defaults.size);field('color',defaults.color);
+  }
+  if(!['text','header'].includes(type)) field('bg',defaults.bg);
+  if(['sidebar','window','image'].includes(type)) field('width',defaults.width);
+  if(['window','image'].includes(type)) field('height',defaults.height);
+  if(type==='image') field('src',defaults.src);
+  if(['toggle','sidebar'].includes(type)) field('body',defaults.body);
+  if(type==='text' && !existing) field('buttonMode',defaults.buttonMode);
+  if(['button','toolbar'].includes(type)||type==='text'&&!existing) {
+    const link=field('href',defaults.href,type==='toolbar'?'Destinations ( | )':'Destination');
+    const mode=properties.elements.buttonMode;
+    if(mode){const sync=()=>{link.hidden=!mode.checked;link.style.display=mode.checked?'grid':'none'};mode.onchange=sync;sync();}
+  }
+  const apply=component('button',{label:previous?'Apply changes':'Insert'});
+  apply.type='submit';properties.append(apply);
+}
+for(const [type,label] of Object.entries(names)){
+  const button=component('button',{label});
+  button.onclick=()=>configure(type);
+  $('#elements').append(button);
+}
+function editSelection(el){
+  clearTool();
+  if(el.dataset.editpageId && el.dataset.editpageOptions) {
+    try {configure(el.dataset.editpageType,JSON.parse(el.dataset.editpageOptions),el);} catch {}
+  } else if (!el.childElementCount && el.matches('p,h1,h2,h3,h4,h5,h6,a[href],button')) {
+    const type=el.matches('a,button')?'button':el.matches('p')?'text':'header';
+    configure(type,{label:el.textContent,href:el.getAttribute('href')||''},el,true);
+  }
+}
+function replaceOnce(source, old, replacement) {
+  const start=source.indexOf(old);
+  if(start<0 || source.indexOf(old,start+old.length)>=0) throw Error('This element could not be matched uniquely to its source.');
+  return source.slice(0,start)+replacement+source.slice(start+old.length);
+}
+function insertBeforeBodyEnd(source, markup){
+  const endings=[...source.matchAll(/<\/body\s*>/gi)];
+  const offset=endings.length?endings.at(-1).index:source.length;
+  return source.slice(0,offset)+'\n'+markup+'\n'+source.slice(offset);
+}
+properties.onsubmit=async event=>{
+  event.preventDefault();
+  const action=tool;
+  if(!action||draftKey(S.page)!==action.key)return;
+  const page=S.page;
+  const options=Object.fromEntries(new FormData(properties));
+  options.buttonMode=!!properties.elements.buttonMode?.checked;
+  try {
+    const raw=await bytes(page);
+    if(!raw||action!==tool||action.key!==draftKey(S.page))return;
+    let source=new TextDecoder().decode(raw);
+    let el=component(action.type,options);
+    if(action.existing){
+      const old=action.previous;
+      const copy=old.cloneNode(false);
+      copy.append(...el.childNodes);
+      for(const [key,prop] of [['font','fontFamily'],['size','fontSize'],['color','color'],['bg','backgroundColor']]){
+        if(options[key]!==undefined && String(options[key])!==String(action.defaults[key])) copy.style[prop]=el.style[prop];
+      }
+      if(copy.matches('a')) copy.setAttribute('href',el.getAttribute('href')||'');
+      if(copy.matches('button') && options.href) throw Error('To add navigation, insert a linked button. Existing button handlers are preserved.');
+      el=copy;
+    } else {
+      el.dataset.editpageId=action.previous?.dataset.editpageId || crypto.randomUUID();
+      el.dataset.editpageType=action.type;
+      el.dataset.editpageOptions=JSON.stringify(options);
+    }
+    if(action.previous){
+      // Native disclosure controls can change their open state during use.
+      const old=action.previous.cloneNode(true);
+      if(old.matches('details[data-editpage-id]'))old.open=true;
+      source=replaceOnce(source,old.outerHTML,el.outerHTML);
+    } else if(S.sel?.isConnected && S.sel.ownerDocument===frame.contentDocument && source.includes(S.sel.outerHTML)){
+      source=replaceOnce(source,S.sel.outerHTML,S.sel.outerHTML+'\n'+el.outerHTML);
+    } else source=insertBeforeBodyEnd(source,el.outerHTML);
+    localStorage.setItem(action.key,source);
+    $('#select').checked=true;
+    pendingSelection=el.dataset.editpageId||null;
+    await open(page);
+  } catch(error){say(error.message,true);}
+};
+let pendingSelection=null;
+frame.addEventListener('load',()=>{
+  if(!pendingSelection||showingPublished)return;
+  const el=frame.contentDocument?.querySelector('[data-editpage-id="'+CSS.escape(pendingSelection)+'"]');
+  if(!el)return;
+  pendingSelection=null;
+  S.sel=el;el.scrollIntoView({block:'nearest'});place(pick,el);showInfo(el);editSelection(el);
+});
+$('#export').onclick=()=>{
+  const html=draft(S.page);
+  if(!html)return;
+  const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download=S.page.split('/').pop();link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+
+$('#push').onclick=async()=>{
+  const page=S.page, key=draftKey(page), html=draft(page);
+  if(!html)return;
+  const token=$('#token').value.trim();
+  if(!token){say('Enter a repository write token under Add Repo to push this page.',true);return;}
+  const target=S.owner+'/'+S.repo, branch=S.branch;
+  const entry=S.tree.find(item=>item.path===page);
+  if(!entry || !confirm('Commit '+page+' to '+target+' on '+branch+'?'))return;
+  $('#push').disabled=true;
+  try {
+    const data=new TextEncoder().encode(html);
+    let binary='';
+    for(let i=0;i<data.length;i+=8192)binary+=String.fromCharCode(...data.subarray(i,i+8192));
+    const response=await fetch(API+'/repos/'+target+'/contents/'+enc(page),{
+      method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({message:'Edit '+page+' with EditPage',branch,sha:entry.sha,content:btoa(binary)})
+    });
+    if(!response.ok)throw Error(response.status===409?'The page changed on GitHub. Download your draft and pull the latest source.':'GitHub refused the commit ('+response.status+'). Your draft is available to download.');
+    const result=await response.json();
+    if(S.tree.includes(entry)){
+      const current=localStorage.getItem(key);
+      entry.sha=result.content.sha;
+      S.cache.set(page,data.buffer);
+      if(current && current!==html)localStorage.setItem(draftKey(page),current);
+      localStorage.removeItem(key);
+      say('Pushed '+page+' · '+result.commit.sha.slice(0,7));
+    }
+  }catch(error){say(error.message,true);}
+  finally{mark();}
+};

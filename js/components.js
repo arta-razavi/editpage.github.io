@@ -1,0 +1,61 @@
+// The editor chrome and the exported elements use the same native HTML factories.
+// Inline component styles travel with the HTML when it is downloaded.
+export const names = {button:'Button',text:'Text box',image:'Image box',header:'Header with line',window:'Custom window',toolbar:'Toolbar',sidebar:'Sidebar',toggle:'Toggle list'};
+const font = 'system-ui, sans-serif';
+function node(tag, styles) {
+  const el = document.createElement(tag);
+  Object.assign(el.style, styles);
+  return el;
+}
+export function destination(value, image = false) {
+  if (!value) return '';
+  const url = new URL(value, 'https://example.org/');
+  if (!(image ? ['https:', 'http:'] : ['https:', 'http:', 'mailto:', 'tel:']).includes(url.protocol)) throw Error('Enter a page path, section link or supported URL.');
+  return value;
+}
+function linkedText(el, text) {
+  for (const part of text.split(/((?:https?:\/\/|www\.)[^\s<>]+)/gi)) {
+    if (!/^(https?:\/\/|www\.)/i.test(part)) { el.append(part); continue; }
+    const link = node('a', {color:'inherit',textDecoration:'underline'});
+    link.textContent = part.replace(/[.,;!?]+$/, '');
+    link.href = destination(/^www\./i.test(part) ? 'https://' + link.textContent : link.textContent);
+    el.append(link, part.slice(link.textContent.length));
+  }
+}
+export function component(type, options = {}) {
+  const o = {label:names[type],size:15,font,color:'#202433',bg:'#ffffff',width:240,height:144,...options};
+  const textStyle = {fontFamily:o.font,fontSize:o.size+'px',color:o.color,lineHeight:'1.4',boxSizing:'border-box'};
+  const box = {...textStyle,backgroundColor:o.bg,border:'1px solid #d5d9e2',borderRadius:'6px',padding:'7px 12px'};
+  let el;
+  if (type === 'button' || (type === 'text' && o.buttonMode)) {
+    el = node(o.href ? 'a' : 'button',type==='text' ? {...textStyle,background:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,display:'inline-block',textDecoration:'none',cursor:'pointer'});
+    if (o.href) el.setAttribute('href',destination(o.href)); else el.type='button';
+    el.textContent=o.label;
+  } else if (type === 'toolbar') {
+    el=node('nav',{...box,display:'inline-flex',alignItems:'center',gap:'8px',flexWrap:'wrap'});
+    const labels=o.label.split('|');
+    const links=(o.href || '').split('|');
+    labels.forEach((label,i)=>{
+      if(i) el.append(' | ');
+      el.append(component('text',{...o,buttonMode:true,label:label.trim(),href:(links[i]||'').trim()}));
+    });
+  } else if (type === 'sidebar' || type === 'toggle') {
+    el=node('details',{...box,alignSelf:'stretch',maxWidth:'100%',overflow:'auto'});
+    el.open=true;
+    const summary=node('summary',{cursor:'pointer',fontWeight:'600'});
+    summary.textContent=o.label;
+    const body=node('div',{width:type==='sidebar'?o.width+'px':'auto',maxWidth:'100%',paddingTop:'10px',whiteSpace:'pre-line'});
+    linkedText(body,o.body || '');
+    el.append(summary,body);
+  } else if (type === 'window' || type === 'image') {
+    el=node(type==='window'?'div':'figure',{...box,width:o.width+'px',height:o.height+'px',maxWidth:'100%',margin:'0',padding:'0',overflow:'hidden'});
+    if(type==='image' && o.src) {
+      const img=node('img',{width:'100%',height:'100%',objectFit:'contain'});
+      img.setAttribute('src',destination(o.src,true)); img.alt=o.label; el.append(img);
+    }
+  } else {
+    el=node(type==='header'?'h2':'p',{...textStyle,whiteSpace:'pre-wrap',margin:'0',...(type==='header'?{borderBottom:'1px solid currentColor',paddingBottom:'6px',fontWeight:'650'}:{})});
+    linkedText(el,o.label);
+  }
+  return el;
+}
