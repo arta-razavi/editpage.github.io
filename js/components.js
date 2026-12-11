@@ -1,6 +1,11 @@
 // The editor chrome and the exported elements use the same native HTML factories.
 // Inline component styles travel with the HTML when it is downloaded.
 export const names = {button:'Button',text:'Text box',image:'Image box',header:'Header with line',window:'Custom window',toolbar:'Toolbar',sidebar:'Sidebar',toggle:'Toggle list'};
+export const sidebarCSS = `
+details.ep-sidebar { height:100%; width:fit-content; }
+details.ep-sidebar:not([open]) { writing-mode:vertical-rl; }
+@media(max-width:900px){details.ep-sidebar:not([open]){writing-mode:horizontal-tb}}
+`;
 const font = 'system-ui, sans-serif';
 function node(tag, styles) {
   const el = document.createElement(tag);
@@ -41,6 +46,7 @@ export function component(type, options = {}) {
     });
   } else if (type === 'sidebar' || type === 'toggle') {
     el=node('details',{...box,alignSelf:'stretch',maxWidth:'100%',overflow:'auto'});
+    if(type==='sidebar') el.className='ep-sidebar';
     el.open=true;
     const summary=node('summary',{cursor:'pointer',fontWeight:'600'});
     summary.textContent=o.label;

@@ -1,4 +1,4 @@
-import { component, names } from './components.js';
+import { component, names, sidebarCSS } from './components.js?v=elements2';
 // EditPage v1: pull a repo, preview it exactly as GitHub Pages would serve it, select elements.
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -198,8 +198,8 @@ function renderTree() {
     const li = document.createElement('li');
     li.style.paddingLeft = depth * 12 + 'px';
     if (isHtml(n.path)) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.dataset.path = n.path; b.textContent = name;
+      const b = component('button',{label:name});
+      b.dataset.path = n.path;
       b.addEventListener('click', () => { $('#select').checked = true; open(n.path); });
       li.append(b);
     } else {
@@ -246,6 +246,23 @@ $('#connect').addEventListener('submit', async (e) => {
   } catch (err) { say(err.message, true); }
 });
 
+for (const id of ['export','push']) {
+  const original=document.getElementById(id);
+  const button=component('button',{label:original.textContent});
+  button.id=id;
+  button.disabled=original.disabled;
+  original.replaceWith(button);
+}
+const widths=$('.seg');
+const widthOptions=[...widths.children];
+const widthToolbar=component('toolbar',{label:widthOptions.map(b=>b.textContent).join(' | ')});
+widthToolbar.className='seg';
+widthToolbar.setAttribute('aria-label','Preview width');
+widthToolbar.querySelectorAll('button').forEach((button,i)=>{
+  button.dataset.w=widthOptions[i].dataset.w;
+  button.setAttribute('aria-pressed',widthOptions[i].getAttribute('aria-pressed'));
+});
+widths.replaceWith(widthToolbar);
 $('#scripts').addEventListener('change', () => publishedUrl && !$('#select').checked && $('#scripts').checked ? openPublished() : S.page && open(S.page));
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.seg button').forEach((o) => o.setAttribute('aria-pressed', o === b));
@@ -254,6 +271,9 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
 }));
 
 // The chrome uses the same components as the palette.
+const sharedStyles=document.createElement('style');
+sharedStyles.textContent=sidebarCSS;
+document.head.append(sharedStyles);
 for (const [id, label, width] of [['left','Library',200],['right','Inspector',230]]) {
   const panel = document.getElementById(id);
   const sidebar = component('sidebar',{label,width});
@@ -347,6 +367,18 @@ function replaceOnce(source, old, replacement) {
   if(start<0 || source.indexOf(old,start+old.length)>=0) throw Error('This element could not be matched uniquely to its source.');
   return source.slice(0,start)+replacement+source.slice(start+old.length);
 }
+function withSidebarStyle(source) {
+  if(source.includes('<style data-editpage-sidebar>')) return source;
+  const style='<style data-editpage-sidebar>'+sidebarCSS+'</style>';
+  const headEnd=source.search(/<\/head\s*>/i);
+  return headEnd<0 ? insertBeforeBodyEnd(source,style) : source.slice(0,headEnd)+style+source.slice(headEnd);
+}
+function childContainer(el) {
+  if(!el?.dataset.editpageId) return null;
+  if(el.dataset.editpageType==='window') return el;
+  if(['toggle','sidebar'].includes(el.dataset.editpageType)) return el.lastElementChild;
+  return null;
+}
 function insertBeforeBodyEnd(source, markup){
   const endings=[...source.matchAll(/<\/body\s*>/gi)];
   const offset=endings.length?endings.at(-1).index:source.length;
@@ -379,13 +411,27 @@ properties.onsubmit=async event=>{
       el.dataset.editpageType=action.type;
       el.dataset.editpageOptions=JSON.stringify(options);
     }
+    if(action.type==='sidebar') source=withSidebarStyle(source);
     if(action.previous){
+      const before=childContainer(action.previous), after=childContainer(el);
+      if(before && after) {
+        // Keep nested components and externally added markup when editing the shell.
+        if(action.type==='window' || options.body===action.defaults.body) {
+          after.replaceChildren(...Array.from(before.childNodes,n=>n.cloneNode(true)));
+        } else {
+          const original=component(action.type,action.defaults).lastElementChild.innerHTML;
+          if(!before.innerHTML.startsWith(original)) throw Error('This container has custom contents. Keep the Contents field unchanged to preserve them.');
+          after.insertAdjacentHTML('beforeend',before.innerHTML.slice(original.length));
+        }
+      }
       // Native disclosure controls can change their open state during use.
       const old=action.previous.cloneNode(true);
       if(old.matches('details[data-editpage-id]'))old.open=true;
       source=replaceOnce(source,old.outerHTML,el.outerHTML);
     } else if(S.sel?.isConnected && S.sel.ownerDocument===frame.contentDocument && source.includes(S.sel.outerHTML)){
-      source=replaceOnce(source,S.sel.outerHTML,S.sel.outerHTML+'\n'+el.outerHTML);
+      const parent=S.sel.cloneNode(true), container=childContainer(parent);
+      if(container) container.append(el.cloneNode(true));
+      source=replaceOnce(source,S.sel.outerHTML,container ? parent.outerHTML : S.sel.outerHTML+'\n'+el.outerHTML);
     } else source=insertBeforeBodyEnd(source,el.outerHTML);
     localStorage.setItem(action.key,source);
     $('#select').checked=true;
