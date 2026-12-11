@@ -2,6 +2,8 @@
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
 const S = { owner: '', repo: '', branch: '', token: '', tree: [], cache: new Map(), page: null, sel: null, sid: crypto.randomUUID().slice(0, 8) };
+let publishedUrl = null;
+let showingPublished = false;
 const frame = $('#frame'), hov = $('#hov'), pick = $('#pick');
 const say = (msg, bad) => { const el = $('#status'); el.textContent = msg; el.classList.toggle('bad', !!bad); };
 const isHtml = (p) => /\.html?$/i.test(p);
@@ -26,7 +28,18 @@ async function gh(path) {
 }
 
 function parseRepo(v) {
-  const m = v.trim().replace(/\.git$/, '').replace(/\/$/, '').match(/(?:github\.com[/:])?([\w.-]+)\/([\w.-]+)$/i);
+  const input = v.trim();
+  let url;
+  try { url = new URL(input.includes('://') ? input : 'https://' + input); }
+  catch { return null; }
+  if (/^https?:$/.test(url.protocol) && /^[a-z0-9-]+\.github\.io$/i.test(url.hostname) && !url.port && !url.username && !url.password) {
+    url.protocol = 'https:';
+    const owner = url.hostname.split('.')[0];
+    const first = url.pathname.split('/')[1];
+    const repo = first && !/\.html?$/i.test(first) ? first : url.hostname;
+    return { owner, repo, published: url.href };
+  }
+  const m = input.replace(/\/$/, '').replace(/\.git$/, '').match(/^(?:(?:https?:\/\/)?github\.com\/)?([\w.-]+)\/([\w.-]+)$/i);
   return m ? { owner: m[1], repo: m[2] } : null;
 }
 
@@ -62,8 +75,22 @@ function resolve(from, href) {
 }
 
 // ---------- Preview ----------
+function openPublished() {
+  showingPublished = true;
+  S.sel = null;
+  hov.hidden = pick.hidden = true;
+  frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
+  frame.src = publishedUrl;
+  frame.hidden = false;
+  $('#empty').hidden = true;
+  $('#info').textContent = 'Turn on Select elements to inspect the repository source.';
+  say('Published preview');
+}
+
 async function open(path) {
   try { await swReady; } catch (e) { return say(e.message, true); }
+  showingPublished = false;
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
   S.page = path; mark();
   say('Loading ' + path + '...');
   frame.src = new URL(`__p/${S.sid}.${$('#scripts').checked ? 1 : 0}/${enc(path)}`, document.baseURI).href;
@@ -116,6 +143,7 @@ function showInfo(el) {
 // Runs on every page load in the preview. The preview is same-origin, so the editor reads its DOM directly
 // and draws its outlines in its own overlay, leaving the site's own markup untouched.
 frame.addEventListener('load', () => {
+  if (showingPublished) return;
   let doc, base;
   try { doc = frame.contentDocument; base = new URL('__p/', document.baseURI).pathname; } catch { return; }
   if (!doc || !doc.body) return;
@@ -135,7 +163,11 @@ frame.addEventListener('load', () => {
   }, true);
 });
 addEventListener('resize', redraw);
-$('#select').addEventListener('change', () => { hov.hidden = true; redraw(); });
+$('#select').addEventListener('change', () => {
+  if (publishedUrl && !$('#select').checked && $('#scripts').checked) return openPublished();
+  if (showingPublished && S.page) return open(S.page);
+  hov.hidden = true; redraw();
+});
 
 // ---------- UI ----------
 function renderTree() {
@@ -148,7 +180,7 @@ function renderTree() {
     if (isHtml(n.path)) {
       const b = document.createElement('button');
       b.type = 'button'; b.dataset.path = n.path; b.textContent = name;
-      b.addEventListener('click', () => open(n.path));
+      b.addEventListener('click', () => { $('#select').checked = true; open(n.path); });
       li.append(b);
     } else {
       li.append(Object.assign(document.createElement('span'), { className: 'file', textContent: name }));
@@ -171,18 +203,29 @@ $('#connect').addEventListener('submit', async (e) => {
   const r = parseRepo($('#repo').value);
   if (!r) return say('Enter a repository like owner/repo or a GitHub link.', true);
   S.token = $('#token').value.trim();
-  say('Pulling site...');
+  publishedUrl = r.published || null;
+  if (publishedUrl && !$('#select').checked && $('#scripts').checked) openPublished();
+  else say('Pulling site...');
   try {
     const info = await gh(`/repos/${r.owner}/${r.repo}`);
+    if (!publishedUrl && info.has_pages && !info.private) {
+      const root = info.name.toLowerCase() === (r.owner + '.github.io').toLowerCase();
+      publishedUrl = 'https://' + r.owner + '.github.io/' + (root ? '' : encodeURIComponent(info.name) + '/');
+    }
     const tr = await gh(`/repos/${r.owner}/${r.repo}/git/trees/${info.default_branch}?recursive=1`);
     Object.assign(S, r, { branch: info.default_branch, tree: tr.tree.filter((n) => n.type === 'blob'), cache: new Map() });
     renderTree(); check();
     const start = S.tree.find((n) => n.path === 'index.html') || S.tree.find((n) => isHtml(n.path));
-    start ? await open(start.path) : say('No HTML files found in this repository.', true);
+    S.page = start?.path || null;
+    mark();
+    if (publishedUrl && !$('#select').checked && $('#scripts').checked) {
+      if (!showingPublished || frame.src !== publishedUrl) openPublished();
+    } else if (start) await open(start.path);
+    else say('No HTML files found in this repository.', true);
   } catch (err) { say(err.message, true); }
 });
 
-$('#scripts').addEventListener('change', () => S.page && open(S.page));
+$('#scripts').addEventListener('change', () => publishedUrl && !$('#select').checked && $('#scripts').checked ? openPublished() : S.page && open(S.page));
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.seg button').forEach((o) => o.setAttribute('aria-pressed', o === b));
   frame.style.setProperty('--w', b.dataset.w);
