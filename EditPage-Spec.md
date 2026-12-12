@@ -21,4 +21,4 @@ Paste a GitHub repository link, grant access and pull the latest version of the 
 
 ## Scope
 
-Keep the visual controls focused on common layout and styling tasks. Fine details such as window corner radius and custom functionality belong in the source code. The site should remain independently editable with or without EditPage.
+Keep the visual controls focused on common layout and styling tasks. Fine details such as window corner radius and text fonts should be selected for the whole page to keep a uniform look. The site should remain independently editable with or without EditPage.
