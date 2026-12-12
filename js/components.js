@@ -1,6 +1,6 @@
 // The editor chrome and the exported elements use the same native HTML factories.
 // Inline component styles travel with the HTML when it is downloaded.
-export const names = {button:'Button',text:'Text box',image:'Image box',header:'Header with line',window:'Custom window',toolbar:'Toolbar',sidebar:'Sidebar',toggle:'Toggle list'};
+export const names = {button:'Button',text:'Text box',image:'Image box',header:'Header',window:'Custom window',toolbar:'Toolbar',sidebar:'Sidebar',toggle:'Toggle list'};
 export const disclosureCSS = `
 .ep-disclosure>summary {display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:38px;list-style:none;cursor:pointer;position:relative}
 .ep-disclosure>summary::-webkit-details-marker {display:none}
@@ -12,11 +12,6 @@ export const disclosureCSS = `
 .ep-disclosure[open]>div {animation:ep-reveal .2s ease}
 @keyframes ep-reveal {from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.ep-disclosure>summary::before,.ep-disclosure[open]>div{animation:none;transition:none}}
-`;
-export const sidebarCSS = disclosureCSS+`
-details.ep-sidebar { height:100%; width:fit-content; }
-details.ep-sidebar:not([open]) { writing-mode:vertical-rl; }
-@media(max-width:900px){details.ep-sidebar:not([open]){writing-mode:horizontal-tb}}
 `;
 const font = 'system-ui, sans-serif';
 function node(tag, styles) {
@@ -49,33 +44,43 @@ export function component(type, options = {}) {
     if (o.href) el.setAttribute('href',destination(o.href)); else el.type='button';
     el.textContent=o.label;
   } else if (type === 'toolbar') {
-    el=node('nav',{...box,display:'inline-flex',alignItems:'center',gap:'8px',flexWrap:'wrap'});
+    el=node('nav',{...box,display:'inline-flex',alignItems:'center',gap:'var(--ep-gap, 12px)',flexWrap:'wrap'});
     const labels=o.label.split('|');
     const links=(o.href || '').split('|');
     labels.forEach((label,i)=>{
       if(i) el.append(' | ');
       el.append(component('text',{...o,buttonMode:true,label:label.trim(),href:(links[i]||'').trim()}));
     });
-  } else if (type === 'sidebar' || type === 'toggle') {
-    el=node('details',{...box,alignSelf:'stretch',maxWidth:'100%',overflow:'auto'});
-    el.className=type==='sidebar'?'ep-disclosure ep-drawer':'ep-disclosure';
-    if(type==='sidebar') el.style.width=o.width+'px';
-    el.open=type==='sidebar';
+  } else if (type === 'header' || type === 'sidebar') {
+    const header = type === 'header';
+    el = node(header ? 'header' : 'aside', {...textStyle,backgroundColor:o.bg});
+    el.dataset.editpageRegion = header ? 'header' : o.side === 'right' ? 'right' : 'left';
+    if (o.label) {
+      const label = node('strong', {fontWeight:'650'});
+      linkedText(label,o.label);
+      el.append(label);
+    }
+    if (!header && o.body) {
+      const body = node('div',{whiteSpace:'pre-line'});
+      linkedText(body,o.body);
+      el.append(body);
+    }
+  } else if (type === 'toggle') {
+    el=node('details',{...box,maxWidth:'100%',overflow:'auto'});
+    el.className='ep-disclosure';
     const summary=node('summary',{cursor:'pointer',fontWeight:'600'});
     summary.textContent=o.label || names[type];
-    if(!o.label)summary.setAttribute('aria-label',names[type]);
-    const body=node('div',{width:type==='sidebar'?o.width+'px':'auto',maxWidth:'100%',paddingTop:'10px',whiteSpace:'pre-line'});
-    if(type==='sidebar')body.className='ep-section-list';
+    const body=node('div',{maxWidth:'100%',paddingTop:'var(--ep-gap, 12px)',whiteSpace:'pre-line'});
     linkedText(body,o.body || '');
     el.append(summary,body);
   } else if (type === 'window' || type === 'image') {
-    el=node(type==='window'?'div':'figure',{...box,width:o.width+'px',height:o.height+'px',maxWidth:'100%',margin:'0',padding:'0',overflow:'hidden'});
+    el=node(type==='window'?'div':'figure',{...box,width:o.width+'px',height:o.height+'px',maxWidth:'100%',margin:'0',padding:'0',overflow:type==='window'?'auto':'hidden'});
     if(type==='image' && o.src) {
       const img=node('img',{width:'100%',height:'100%',objectFit:'contain'});
       img.setAttribute('src',destination(o.src,true)); img.alt=o.label; el.append(img);
     }
   } else {
-    el=node(type==='header'?'h2':'p',{...textStyle,whiteSpace:'pre-wrap',margin:'0',...(type==='header'?{borderBottom:'1px solid currentColor',paddingBottom:'6px',fontWeight:'650'}:{})});
+    el=node('p',{...textStyle,whiteSpace:'pre-wrap',margin:'0'});
     linkedText(el,o.label);
   }
   return el;

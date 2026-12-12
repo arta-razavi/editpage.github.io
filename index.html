@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <link rel="stylesheet" href="css/style.css?v=starter1">
+  <link rel="stylesheet" href="css/style.css?v=regions1">
 </head>
 <body>
   <aside id="left" aria-label="Workspace sidebar">
@@ -35,15 +35,27 @@
           <fieldset><legend>Element colours</legend><div id="swatches"></div><button id="add-colour" type="button">Add colour</button></fieldset>
           <label>Primary radius (px)<input name="primary" type="number" min="0" max="999" required></label>
           <label>Secondary radius (px)<input name="secondary" type="number" min="0" max="999" required></label>
+          <label>Primary margin (px)<input name="margin" type="number" min="0" max="999" required><small>Inside page, header and sidebar edges</small></label>
+          <label>Secondary margin (px)<input name="gap" type="number" min="0" max="999" required><small>Minimum space between elements</small></label>
           <button type="submit">Apply page style</button>
         </form>
       </div></details>
-      <details><summary>Add</summary><div id="elements"><p>Drag an element onto the preview, or click to configure it.</p></div></details>
+      <details id="pages-panel"><summary>Pages</summary><div>
+        <ul id="pages"></ul>
+        <button id="new-page" type="button" aria-expanded="false" aria-controls="create-page" disabled>New Page +</button>
+        <form id="create-page" hidden>
+          <label>Page name or path<input name="path" placeholder="about.html" required maxlength="180" autocomplete="off"></label>
+          <small>Creates a local HTML draft. Use Push page to publish it to your repository.</small>
+          <div class="actions"><button>Create page</button><button type="button" id="cancel-page">Cancel</button></div>
+          <span id="page-error" role="alert"></span>
+        </form>
+      </div></details>
+      <details><summary>Add</summary><div id="elements"><p>Click to configure or drag into a region. Select an item and press Delete to remove it.</p></div></details>
       <details><summary>Files</summary><div><ul id="tree"></ul></div></details>
       <details id="settings"><summary>Preview Settings</summary><div>
         <div class="seg" role="group" aria-label="Preview width"><button data-w="100%" aria-pressed="true">Desktop</button><span aria-hidden="true">|</span><button data-w="390px" aria-pressed="false">Mobile</button></div>
         <label class="check"><input type="checkbox" id="scripts" checked> Run scripts</label>
-        <label class="check"><input type="checkbox" id="select"> Select elements</label><small>Drag an element in the preview to move it. Hold Shift to move without snapping.</small>
+        <label class="check"><input type="checkbox" id="select"> Select elements</label><small>Turn selection off to follow links. Hold Shift while dragging to skip alignment guides.</small>
       </div></details>
     </nav>
   </aside>
@@ -56,6 +68,6 @@
       <div id="drop-layer" hidden></div>
     </div>
   </main>
-  <script type="module" src="js/main.js?v=starter1"></script>
+  <script type="module" src="js/main.js?v=regions1"></script>
 </body>
 </html>
