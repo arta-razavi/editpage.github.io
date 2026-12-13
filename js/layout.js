@@ -1,6 +1,6 @@
 import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=insert1';
 import {choices, styledOptions} from './theme.js?v=insert1';
-import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=insert1';
+import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=labels1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -91,7 +91,7 @@ body:has(> [data-editpage-layout]) {margin:0}
 @container (max-width:480px) {
   [data-editpage-row] > [data-editpage-id] {--ep-indent:0px}
 }
-` + disclosureCSS + mobileCSS;
+` + disclosureCSS + labelCSS + mobileCSS;
 
 const fixed='<!--editpage:fixed-->';
 const viewport='<meta name="viewport" content="width=device-width,initial-scale=1">';
@@ -105,7 +105,8 @@ export function needsMobile(source) {
   return source?.includes(start) && !source.includes('--ep-phone-size');
 }
 export function upgradeDraft(source) {
-  return needsMobile(source)?openLayout(source).save():source;
+  const oldLabels=source?.includes(start) && !source.includes(labelCSS);
+  return needsMobile(source) || oldLabels ? openLayout(source).save() : source;
 }
 
 const start = '<!--editpage:layout-->', end = '<!--editpage:/layout-->';

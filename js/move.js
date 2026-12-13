@@ -1,7 +1,7 @@
 import {findSeams,insertBetween} from './insert.js?v=insert1';
 import {insertion,mobilePeers} from './mobile.js?v=insert1';
-import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=insert1';
-import {editable, container, structural} from './layout.js?v=insert1';
+import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=labels1';
+import {editable, container, structural} from './layout.js?v=labels1';
 import {snapRect} from './snap.js?v=insert1';
 
 const id=el=>el?.dataset.editpageId;

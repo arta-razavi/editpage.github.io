@@ -14,6 +14,20 @@ export const disclosureCSS = `
 @media(prefers-reduced-motion:reduce){.ep-disclosure>summary::before,.ep-disclosure[open]>div{animation:none;transition:none}}
 `;
 const font = 'system-ui, sans-serif';
+
+// Reserve a consistent line for accents and descenders, regardless of the
+// letters typed. Only standalone text gets the compact, fixed inset.
+export const labelCSS = `
+[data-editpage-type=text], [data-editpage-type=button] {
+  display:inline-flex!important; align-items:center; justify-content:center; text-align:center;
+}
+[data-editpage-type=text] {padding:1px 2px!important}
+[data-editpage-type=text], [data-editpage-type=text] > [data-editpage-text] {
+  line-height:1.15!important;
+}
+[data-editpage-type=text] > [data-editpage-text] {min-height:0}
+`;
+
 function node(tag, styles) {
   const el = document.createElement(tag);
   Object.assign(el.style, styles);
@@ -94,7 +108,7 @@ export function component(type, options = {}) {
   const box = {...text,backgroundColor:o.bg,...buttonStyle(o),borderRadius:(o.radius ?? 6)+'px'};
   let el;
   if (type === 'button' || (type === 'text' && o.buttonMode)) {
-    el = node(o.href ? 'a' : 'button',type==='text' ? {...text,background:o.filled?o.bg:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,display:'inline-block',textDecoration:'none',cursor:'pointer'});
+    el = node(o.href ? 'a' : 'button',type==='text' ? {...text,background:o.filled?o.bg:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,textDecoration:'none',cursor:'pointer'});
     if (o.href) el.setAttribute('href',destination(o.href)); else el.type='button';
     el.append(baseText(o));
   } else if (type === 'toolbar') {
@@ -144,7 +158,6 @@ export function component(type, options = {}) {
   if(['button','toolbar','text','toggle'].includes(type) && (o.width || o.height)) {
     if(o.width) el.style.width=o.width+'px';
     if(o.height) el.style.minHeight=o.height+'px';
-    if(type==='button') Object.assign(el.style,{display:'inline-flex',justifyContent:'center',alignItems:'center'});
   }
   return el;
 }

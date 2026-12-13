@@ -1,13 +1,13 @@
 import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=insert1';
 import {pageHistory} from './history.js?v=insert1';
-import {hitTest,roots} from './selection.js?v=insert1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=insert1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=insert1';
+import {hitTest,roots} from './selection.js?v=labels1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=labels1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=labels1';
 import {starterFiles,pushStarter} from './starter.js';
 import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=insert1';
-import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=insert1';
-import {component, labels, restyle, names, disclosureCSS} from './components.js?v=insert1';
-import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=insert1';
+import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=labels1';
+import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=labels1';
+import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=labels1';
 import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
 const $ = (s) => document.querySelector(s);
@@ -946,11 +946,20 @@ function measureAddition(kind) {
   const doc=frame.contentDocument;
   if(!doc?.body || structural(type)) return null;
   const sample=doc.importNode(component(type,additionOptions(kind,type)),true);
+  sample.dataset.editpageType=type;
+  // A blank page has no layout stylesheet until its first drop.
+  let sheet;
+  if(!doc.querySelector('style[data-editpage-layout-style]')) {
+    sheet=doc.createElement('style');
+    sheet.textContent=labelCSS;
+    doc.head.append(sheet);
+  }
   Object.assign(sample.style,{position:'fixed',visibility:'hidden',width:sample.style.width||'max-content',
     top:'0',left:'0',maxWidth:'100%',pointerEvents:'none'});
   doc.body.append(sample);
   const {width,height}=sample.getBoundingClientRect();
   sample.remove();
+  sheet?.remove();
   return {width,height};
 }
 function configureAddition(kind,drop=null) {

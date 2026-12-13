@@ -1,6 +1,6 @@
 import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=insert1';
-import {container, editable, parentId, structural} from './layout.js?v=insert1';
-import {names, isBold} from './components.js?v=insert1';
+import {container, editable, parentId, structural} from './layout.js?v=labels1';
+import {names, isBold} from './components.js?v=labels1';
 import {isHtml, pageLink} from './pages.js?v=insert1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline',radius:'Corners'};
