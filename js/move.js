@@ -1,4 +1,4 @@
-import {editable, container, structural} from './layout.js?v=regions1';
+import {editable, container, structural} from './layout.js?v=presets1';
 
 function targetAt(doc,x,y,moving) {
   // Ignore the moving subtree so a child can be dragged out of its parent.

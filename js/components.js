@@ -34,13 +34,38 @@ function linkedText(el, text) {
     el.append(link, part.slice(link.textContent.length));
   }
 }
+function textStyle(o) {
+  return {fontFamily:o.pageFont?'var(--ep-font, '+o.font+')':o.font,
+    fontSize:o.size+'px',color:o.color,lineHeight:'1.4',boxSizing:'border-box'};
+}
+function buttonStyle(o) {
+  // Keep the hit area and layout identical when a border is turned off.
+  return {fontWeight:'400',border:o.outlined===false?'0':'1px solid #d5d9e2',
+    padding:o.outlined===false?'8px 13px':'7px 12px'};
+}
+const toggleLabel={cursor:'pointer',fontWeight:'inherit',minHeight:'0'};
+
+// Update only the properties controlled by Page Style. Leave children, links,
+// placement and user-authored HTML in existing containers intact.
+export function restyle(el,type,o) {
+  if(type!=='image' && type!=='window') Object.assign(el.style,textStyle(o));
+  if(type!=='text') el.style.backgroundColor=o.bg;
+  if(['button','toggle','toolbar'].includes(type)) Object.assign(el.style,buttonStyle(o));
+  if(type==='toggle') {
+    const summary=el.querySelector(':scope > summary');
+    if(summary) Object.assign(summary.style,toggleLabel);
+  }
+  if(type==='toolbar') {
+    for(const child of el.querySelectorAll(':scope > a, :scope > button')) Object.assign(child.style,textStyle(o));
+  }
+}
 export function component(type, options = {}) {
   const o = {label:names[type],size:15,font,color:'#202433',bg:'#ffffff',width:240,height:144,...options};
-  const textStyle = {fontFamily:o.pageFont?'var(--ep-font, '+o.font+')':o.font,fontSize:o.size+'px',color:o.color,lineHeight:'1.4',boxSizing:'border-box'};
-  const box = {...textStyle,backgroundColor:o.bg,border:'1px solid #d5d9e2',borderRadius:o.radiusMode?'var(--ep-'+(o.radiusMode==='secondary'?'secondary':'primary')+', '+(Number(o.radius)||0)+'px)':'6px',padding:'7px 12px'};
+  const text = textStyle(o);
+  const box = {...text,backgroundColor:o.bg,...buttonStyle(o),borderRadius:o.radiusMode?'var(--ep-'+(o.radiusMode==='secondary'?'secondary':'primary')+', '+(Number(o.radius)||0)+'px)':'6px'};
   let el;
   if (type === 'button' || (type === 'text' && o.buttonMode)) {
-    el = node(o.href ? 'a' : 'button',type==='text' ? {...textStyle,background:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,display:'inline-block',textDecoration:'none',cursor:'pointer'});
+    el = node(o.href ? 'a' : 'button',type==='text' ? {...text,background:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,display:'inline-block',textDecoration:'none',cursor:'pointer'});
     if (o.href) el.setAttribute('href',destination(o.href)); else el.type='button';
     el.textContent=o.label;
   } else if (type === 'toolbar') {
@@ -53,7 +78,7 @@ export function component(type, options = {}) {
     });
   } else if (type === 'header' || type === 'sidebar') {
     const header = type === 'header';
-    el = node(header ? 'header' : 'aside', {...textStyle,backgroundColor:o.bg});
+    el = node(header ? 'header' : 'aside', {...text,backgroundColor:o.bg});
     el.dataset.editpageRegion = header ? 'header' : o.side === 'right' ? 'right' : 'left';
     if (o.label) {
       const label = node('strong', {fontWeight:'650'});
@@ -68,7 +93,7 @@ export function component(type, options = {}) {
   } else if (type === 'toggle') {
     el=node('details',{...box,maxWidth:'100%',overflow:'auto'});
     el.className='ep-disclosure';
-    const summary=node('summary',{cursor:'pointer',fontWeight:'600'});
+    const summary=node('summary',toggleLabel);
     summary.textContent=o.label || names[type];
     const body=node('div',{maxWidth:'100%',paddingTop:'var(--ep-gap, 12px)',whiteSpace:'pre-line'});
     linkedText(body,o.body || '');
@@ -80,7 +105,7 @@ export function component(type, options = {}) {
       img.setAttribute('src',destination(o.src,true)); img.alt=o.label; el.append(img);
     }
   } else {
-    el=node('p',{...textStyle,whiteSpace:'pre-wrap',margin:'0'});
+    el=node('p',{...text,whiteSpace:'pre-wrap',margin:'0'});
     linkedText(el,o.label);
   }
   return el;

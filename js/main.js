@@ -1,9 +1,9 @@
 import {starterFiles,pushStarter} from './starter.js';
-import {fonts, readTheme, writeTheme, themeControls} from './theme.js?v=regions1';
-import {enableMovement, dropAt} from './move.js?v=regions1';
-import {component, names, disclosureCSS} from './components.js?v=regions1';
-import {container, editable, findItem, parentId, structural, updateLayout} from './layout.js?v=regions1';
-import {blankPage, folder, isHtml, pageLink, pagePath, restorePages} from './pages.js?v=regions1';
+import {choices, presetMenu, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=presets1';
+import {enableMovement, dropAt} from './move.js?v=presets1';
+import {component, names, disclosureCSS} from './components.js?v=presets1';
+import {container, editable, findItem, parentId, structural, restyleLayout, updateLayout} from './layout.js?v=presets1';
+import {blankPage, folder, isHtml, pageLink, pagePath, restorePages} from './pages.js?v=presets1';
 
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -203,7 +203,9 @@ function connectPreview() {
   doc.addEventListener('click', (e) => {
     if (!$('#select').checked) return;
     e.preventDefault(); e.stopPropagation();
-    selectItem(editable(e.target));
+    const el=editable(e.target);
+    if (el?.dataset.editpageType==='toggle' && e.target.closest('summary')) el.open=!el.open;
+    selectItem(el);
   }, true);
   restoreSelection();
 }
@@ -359,10 +361,11 @@ const showTheme=themeControls(themeForm,async values=>{
   try {
     const raw=await bytes(page);
     if(!raw || key!==draftKey(S.page))return;
-    const html=writeTheme(new TextDecoder().decode(raw),values);
+    const source=new TextDecoder().decode(raw);
+    const html=writeTheme(restyleLayout(source,pageTheme,values),values);
     localStorage.setItem(key,html);
     localStorage.setItem(repoThemeKey(),JSON.stringify(values));
-    pageTheme=values;showTheme(values);
+    pendingSelection=S.sel?.dataset.editpageId;
     await open(page);
   } catch(error){say(error.message,true);}
 });
@@ -374,7 +377,7 @@ async function loadTheme(page) {
   pageTheme=readTheme(raw?new TextDecoder().decode(raw):'',localStorage.getItem(repoThemeKey()));
   showTheme(pageTheme);
 }
-let pendingSelection=null;
+let pendingSelection=null, expandToggle=false;
 async function saveLayout(change) {
   const page=S.page, key=draftKey(page);
   try {
@@ -382,15 +385,18 @@ async function saveLayout(change) {
     if(key!==draftKey(S.page)) return;
     if(!raw) throw Error('Could not read this page. Pull the repository and try again.');
     const result=updateLayout(new TextDecoder().decode(raw),change);
-    localStorage.setItem(key,result.source);
+    localStorage.setItem(key,writeTheme(result.source,pageTheme,true));
     $('#select').checked=true;
     pendingSelection=result.id;
+    expandToggle=change.type==='toggle' && !!change.id;
     await open(page);
   } catch (error) {say(error.message,true);}
 }
 function restoreSelection(){
   const el=findItem(frame.contentDocument,pendingSelection);
   pendingSelection=null;
+  if (el && expandToggle && el.matches('details')) el.open=true;
+  expandToggle=false;
   if (!el) return;
   for(let parent=el.parentElement;parent;parent=parent.parentElement) {
     if(parent.matches('details')) parent.open=true;
@@ -408,7 +414,7 @@ $('.topbar').append(bar);
 bar.replaceChildren(properties,$('#status'));
 let tool = null;
 const title = document.createElement('strong');
-const fieldLabels = {label:'Text',font:'Font',size:'Size (px)',color:'Text colour',bg:'Background',width:'Width (px)',height:'Height (px)',href:'Destination',src:'Image URL or path',body:'Contents',buttonMode:'Clickable text',side:'Side',target:'Region',link:'Link to'};
+const fieldLabels = {label:'Text',font:'Font',size:'Size',outline:'Outline',color:'Text colour',bg:'Background',width:'Width (px)',height:'Height (px)',href:'Destination',src:'Image URL or path',body:'Contents',buttonMode:'Clickable text',side:'Side',target:'Region',link:'Link to'};
 function clearTool() {
   tool=null;
   properties.replaceChildren();
@@ -416,7 +422,7 @@ function clearTool() {
 function field(name, value, caption=fieldLabels[name]) {
   const label=document.createElement('label');
   label.textContent=caption;
-  const input=document.createElement(['font','color','bg','radiusMode','side','target','link'].includes(name)?'select':'input');
+  const input=document.createElement(['font','size','color','bg','outline','radiusMode','side','target','link'].includes(name)?'select':'input');
   input.name=name;
   if (name==='side') {
     input.add(new Option('Left','left'));input.add(new Option('Right','right'));
@@ -434,20 +440,27 @@ function field(name, value, caption=fieldLabels[name]) {
     for (const {path} of S.tree.filter(n=>isHtml(n.path))) input.add(new Option(path,pageLink(S.page,path)));
     input.add(new Option('Custom URL or section','custom'));
     if (value && ![...input.options].some(opt=>opt.value===value)) value='custom';
-  } else if(name==='font') {
-    for(const family of fonts) input.add(new Option(family.split(',')[0],family));
+  } else if(['font','size','color','bg'].includes(name)) {
+    presetMenu(input,pageTheme,name);
+  } else if(name==='outline') {
+    input.add(new Option('Page default ('+(pageTheme.outlines?'on':'off')+')','default'));
+    input.add(new Option('Show','show'));
+    input.add(new Option('Hide','hide'));
   } else if(name==='buttonMode') {
     input.type='checkbox';input.checked=!!value;
-  } else if(['size','width','height'].includes(name)) {
-    input.type='number';input.min=1;input.max=name==='size'?256:8192;input.required=true;
-  } else if(['color','bg'].includes(name)) {
-    for(const color of pageTheme.colors) input.add(new Option(color,color));
-    if(!pageTheme.colors.includes(value)) value=name==='bg'?(pageTheme.colors[1]||pageTheme.colors[0]):pageTheme.colors[0];
+  } else if(['width','height'].includes(name)) {
+    input.type='number';input.min=1;input.max=8192;input.required=true;
   } else if(name==='radiusMode') {
     input.add(new Option('Primary','primary'));input.add(new Option('Secondary','secondary'));
   }
   if(name!=='buttonMode') input.value=value ?? '';
   if(name==='href') input.placeholder=tool.type==='toolbar'?'#home | about.html':'#section or about.html';
+  if(name==='color' || name==='bg') {
+    const chip=document.createElement('span');
+    chip.className='colour-chip';
+    const paint=()=>{chip.style.backgroundColor=pageTheme.colors.find(p=>p.id===input.value)?.value || 'transparent';};
+    input.addEventListener('change',paint);paint();label.append(chip);
+  }
   label.append(input);properties.append(label);
   return label;
 }
@@ -465,10 +478,9 @@ function configure(type, opts={}, previous=null, drop=null) {
     return false;
   }
   const side=left?'right':right?'left':drop?.side || 'left';
-  const defaults={label:type==='toolbar'?'Home | About':names[type],font:pageTheme.font,size:type==='header'?24:15,
-    color:pageTheme.colors[0],bg:pageTheme.colors[1]||pageTheme.colors[0],radiusMode:'primary',
+  const defaults={label:type==='toolbar'?'Home | About':names[type],radiusMode:'primary',outline:'default',
     width:240,height:144,body:type==='sidebar'?'':'Contents',side,...opts};
-  if(defaults.pageFont) defaults.font=pageTheme.font;
+  const selected=choices(pageTheme,type,opts);
   const target=previous ? parentId(previous) : drop?.target ?? (container(S.sel) ? S.sel.dataset.editpageId : parentId(S.sel));
   if(!previous) {S.sel=null;redraw();}
   properties.replaceChildren(title);
@@ -480,10 +492,11 @@ function configure(type, opts={}, previous=null, drop=null) {
   } else if(type!=='header') field('target',target);
   if(type!=='window') field('label',defaults.label,type==='image'?'Alt text':type==='toolbar'?'Labels ( | )':'Text');
   if(!['window','image'].includes(type)){
-    field('font',defaults.font);field('size',defaults.size);field('color',defaults.color);
+    field('font',selected.font);field('size',selected.size);field('color',selected.color);
   }
   if(type!=='text') {
-    field('bg',defaults.bg);
+    field('bg',selected.bg);
+    if(['button','toggle','toolbar'].includes(type)) field('outline',defaults.outline);
     if(!structural(type)) field('radiusMode',defaults.radiusMode,'Corners');
   }
   if(['window','image'].includes(type)) {field('width',defaults.width);field('height',defaults.height);}
@@ -492,16 +505,23 @@ function configure(type, opts={}, previous=null, drop=null) {
   if(type==='toolbar') field('href',defaults.href,'Destinations ( | )');
   if(type==='button' || type==='text') {
     if(type==='text') field('buttonMode',defaults.buttonMode);
-    const link=field('link',defaults.href);
+    field('link',defaults.href);
     const url=field('href',defaults.href);
     const {buttonMode,link:choice}=properties.elements;
     const sync=()=>{
-      link.hidden=!!buttonMode && !buttonMode.checked;
-      url.hidden=link.hidden || choice.value!=='custom';
+      choice.required=!!buttonMode?.checked;
+      choice.options[0].textContent=choice.required?'Choose a page…':'No link';
+      url.hidden=choice.value!=='custom';
       url.lastElementChild.required=!url.hidden;
     };
-    if(buttonMode) buttonMode.onchange=sync;
-    choice.onchange=sync;
+    if(buttonMode) buttonMode.onchange=()=>{
+      if(!buttonMode.checked) choice.value='';
+      sync();
+    };
+    choice.onchange=()=>{
+      if(buttonMode) buttonMode.checked=!!choice.value;
+      sync();
+    };
     sync();
   }
   const apply=component('button',{label:previous?'Apply changes':'Insert'});
@@ -522,10 +542,20 @@ $('#elements').parentElement.addEventListener('toggle',e=>{
     $('#select').dispatchEvent(new Event('change'));
   }
 });
-for(const [type,label] of Object.entries(names)){
+function configureAddition(kind,drop=null) {
+  if(kind!=='linkText') return configure(kind,{},null,drop);
+  // Wait for a destination before inserting a text link, including on a drop.
+  if(configure('text',{label:'Clickable text',buttonMode:true},null,drop)) {
+    title.textContent='Add Clickable text';
+    properties.elements.link.focus();
+  }
+  return false;
+}
+const additions={button:names.button,text:names.text,linkText:'Clickable text',...names};
+for(const [type,label] of Object.entries(additions)){
   const button=document.createElement('button');
   button.textContent=label;button.draggable=true;
-  button.onclick=()=>configure(type);
+  button.onclick=()=>configureAddition(type);
   button.ondragstart=e=>{
     if(!S.page){e.preventDefault();say('Open an HTML page first.',true);return;}
     dragType=type;e.dataTransfer.setData('text/plain',label);e.dataTransfer.effectAllowed='copy';
@@ -543,16 +573,16 @@ dropLayer.ondrop=e=>{
   const x=e.clientX-rect.left, y=e.clientY-rect.top;
   const drop=dropAt(doc,x,y,{free:e.shiftKey});
   drop.side=x<rect.width/2?'left':'right';
-  if(configure(type,{},null,drop)) properties.requestSubmit();
+  if(configureAddition(type,drop)) properties.requestSubmit();
 };
 
 properties.onsubmit=event=>{
   event.preventDefault();
   if(!tool || draftKey(S.page)!==tool.key) return;
   const {type,previous,point}=tool;
-  const {target,link,...options}=Object.fromEntries(new FormData(properties));
+  const {target,link,font,size,color,bg,...fields}=Object.fromEntries(new FormData(properties));
+  const options=styledOptions(pageTheme,type,fields,{font,size,color,bg});
   if(options.radiusMode) options.radius=pageTheme[options.radiusMode];
-  options.pageFont=options.font===pageTheme.font;
   options.buttonMode=!!properties.elements.buttonMode?.checked;
   if(type==='button' || type==='text') {
     options.href=type==='text' && !options.buttonMode ? '' : link==='custom'?options.href.trim():link;

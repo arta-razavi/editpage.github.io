@@ -1,4 +1,5 @@
-import {component, disclosureCSS, names} from './components.js?v=regions1';
+import {choices, styledOptions} from './theme.js?v=presets1';
+import {component, disclosureCSS, names, restyle} from './components.js?v=presets1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -16,7 +17,7 @@ export function container(el) {
   switch (el.dataset.editpageType) {
     case 'window': case 'header': return el;
     case 'sidebar': return el.matches('details') ? el.lastElementChild : el;
-    case 'toggle': return el.lastElementChild;
+    case 'toggle': return el.querySelector(':scope > div');
     default: return null;
   }
 }
@@ -210,18 +211,35 @@ function keepChildren(old, next, options) {
   if (type === 'window') next.append(...old.childNodes);
   if (type === 'toggle') {
     const oldOptions = JSON.parse(old.dataset.editpageOptions);
-    const body = container(old);
-    const previous = container(component(type,oldOptions)).innerHTML;
-    if (options.body === oldOptions.body) container(next).replaceChildren(...body.childNodes);
+    const body = container(old), dest = container(next);
+    if (!body || !dest) throw Error('This toggle list is missing its contents.');
+    if (options.body === oldOptions.body) dest.replaceChildren(...body.childNodes);
     else {
+      // A freshly built component has no EditPage metadata yet. Read the
+      // generated description directly, then retain the nested controls.
+      const previous = component(type,oldOptions).lastElementChild.innerHTML;
       if (!body.innerHTML.startsWith(previous)) throw Error('Keep Contents unchanged to preserve custom markup.');
-      container(next).insertAdjacentHTML('beforeend',body.innerHTML.slice(previous.length));
+      dest.insertAdjacentHTML('beforeend',body.innerHTML.slice(previous.length));
     }
   }
   for (const name of ['--ep-x','--ep-width']) {
     const value = name === '--ep-width' && next.style.width || old.style.getPropertyValue(name);
     if (value) next.style.setProperty(name,value);
   }
+}
+
+export function restyleLayout(source, previous, theme) {
+  if (!source.includes('data-editpage-options')) return source;
+  const {root,save} = openLayout(source);
+  for (const el of root.querySelectorAll(item)) {
+    const type = el.dataset.editpageType;
+    if (!editable(el)) continue;
+    const old = JSON.parse(el.dataset.editpageOptions);
+    const options = styledOptions(theme,type,old,choices(previous,type,old));
+    restyle(el,type,options);
+    el.dataset.editpageOptions = JSON.stringify(options);
+  }
+  return save();
 }
 
 export function updateLayout(source, {type,id,options,target='',point,remove=false,move=false}) {

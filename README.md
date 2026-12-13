@@ -12,9 +12,17 @@ A browser-based visual editor for GitHub Pages.
 
 Only EditPage elements are selectable. Click the page background to clear the selection. **Delete** removes the selected item and moves the controls inside it to the main area. The key works normally while typing.
 
+## Style elements
+
+In **Page Style**, name your font, size and colour presets. The first font is the page font. Choose presets in the element toolbar. **Apply page style** updates every element using a changed preset on the current page. Removing a preset returns those elements to the corresponding default. Older custom values appear as imported presets.
+
+Use **Show button outlines** for the page default. A button, toggle list or toolbar can override it with **Outline → Show** or **Hide**. The blue editing outline stays visible while an element is selected. Keyboard focus remains visible on the published page.
+
+Click a toggle label to open it in the editor. Changing **Contents** preserves nested controls.
+
 ## Link and publish pages
 
-Choose **Link to** on a button, or check **Clickable text** on a text box and choose a page. Turn off **Select elements** in **Preview Settings** to test the links. The exported HTML uses relative links.
+Choose **Add → Clickable text** for a new text link. Existing text boxes and buttons both have a **Link to** menu for a page, URL or section. Turn off **Select elements** in **Preview Settings** to test the links. The exported HTML uses relative links.
 
 Drafts stay in this browser until you push them. Use **Repository → Push page** for each changed file, starting with any new destination pages. **Download HTML** exports the current draft individually.
 

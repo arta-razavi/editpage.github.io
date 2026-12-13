@@ -25,8 +25,6 @@ input:not([type=color],[type=checkbox]),select {min-width:0;width:100%;backgroun
 #left button:hover:not(:disabled),summary:hover {color:var(--accent)}
 #elements button {cursor:grab}
 fieldset {margin:0;padding:6px 0;border:0}
-#swatches {display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
-.swatch {display:flex;align-items:center;gap:2px}
 #tree,#notes {padding:0;list-style:none;overflow-wrap:anywhere;font-size:13px}
 #tree li {margin:5px 0}
 #tree [aria-current],.seg [aria-pressed=true] {font-weight:700}
@@ -72,3 +70,24 @@ fieldset {margin:0;padding:6px 0;border:0}
 #page-error {font-size:13px;color:#a22830}
 #page-error:empty {display:none}
 #create-page .actions button:first-child {color:var(--accent);font-weight:600}
+
+/* Page Style presets */
+#left #theme {gap:12px;min-width:0;padding-bottom:0}
+#theme fieldset {min-width:0;padding:0}
+#theme legend {padding:0;font-weight:600;margin-bottom:4px}
+#theme fieldset+fieldset {border-top:1px solid var(--line);padding-top:4px}
+#theme fieldset>button {margin-top:6px;color:var(--accent)}
+#theme .preset {display:grid;grid-template-columns:minmax(0,1fr) 45% 22px;gap:8px;align-items:center;min-height:34px}
+#theme .preset>button {font-size:17px;text-align:center;color:var(--muted)}
+#theme .preset>button:hover {color:#a22830}
+#theme .preset input[type=color] {width:100%;padding:0}
+#theme .style-pair {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#theme .style-pair label {min-width:0}
+#left #theme .page-background {display:flex;align-items:center;justify-content:space-between}
+#theme .check {margin:0;gap:6px}
+#theme .check input {margin:0}
+#theme .style-save {position:sticky;bottom:-14px;padding:8px 0 12px;background:#fafbfc;border-top:1px solid var(--line);z-index:1}
+#theme .style-save button {padding:7px 12px;background:var(--accent);color:white;border-radius:5px;font-size:13px}
+#properties .colour-chip {width:14px;height:14px;border:1px solid var(--line);border-radius:4px;flex:none}
+#properties label:has(input[type=checkbox]) {cursor:pointer;color:var(--ink)}
+#properties input[type=checkbox],#theme input[type=checkbox] {margin:0;accent-color:var(--accent)}

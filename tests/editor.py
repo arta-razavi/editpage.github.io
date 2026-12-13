@@ -1,24 +1,38 @@
 """Run with Python, playwright and Chromium. No GitHub credentials or writes."""
 
 import base64
+import html
+import json
 import os
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 ORIGINAL = '<main id="original"><h1>Sample</h1><button data-app="test">Native button</button></main>'
 HTML = "<!doctype html><html><head><title>Test</title></head><body>" + ORIGINAL + "</body></html>"
+OLD_THEME = quote(json.dumps({"font": "Arial, sans-serif", "colors": ["#202433", "#ffffff"]}))
+OLD_SETTINGS = html.escape(
+    json.dumps({
+        "label": "Earlier list", "body": "Contents", "size": "17",
+        "font": "Georgia, serif", "color": "#234567",
+    })
+)
 OLD = (
     '<details data-editpage-id="side" data-editpage-type="sidebar" data-editpage-options="{}">'
     '<summary>Sidebar</summary><div><button style="position: absolute; left: 100px; top: 90px;" '
-    'data-editpage-id="old" data-editpage-type="button" data-editpage-options="{}">Button</button></div></details>'
+    'data-editpage-id="old" data-editpage-type="button" data-editpage-options="{}">Button</button>'
+    f'<details data-editpage-id="old-list" data-editpage-type="toggle" data-editpage-options="{OLD_SETTINGS}">'
+    '<summary style="font-weight: 600;">Earlier list</summary><div>Contents</div></details></div></details>'
 )
 files = {
     "index.html": HTML,
-    "docs/contact.htm": HTML.replace("</body>", OLD + "</body>"),
+    "docs/contact.htm": HTML.replace("</body>", OLD + "</body>").replace(
+        "</head>", f'<style data-editpage-theme="{OLD_THEME}">body{{background:#fff}}</style></head>'
+    ),
     "base.css": "body {}",
 }
 writes = []
@@ -264,11 +278,22 @@ def run(page):
     saved = base64.b64decode(writes[-1]["content"]).decode()
     assert ORIGINAL in saved and "data-editpage-transient" not in saved and writes[-1]["sha"] == "0"
     go("docs/contact.htm")
-    inside("summary").click()
+    inside("details[data-editpage-id=side] > summary").click()
     field("label").fill("Earlier draft")
     apply()
     assert inside(left + " button").inner_text() == "Button"
     assert inside(left + " button").evaluate("el=>getComputedStyle(el).position") == "static"
+    earlier = inside("[data-editpage-id=old-list] summary")
+    earlier.click()
+    for name, value in (("size", "17 px"), ("font", "Georgia"), ("color", "#234567")):
+        assert value in field(name).locator("option:checked").inner_text()
+    field("body").fill("Revised description")
+    apply()
+    assert inside("[data-editpage-id=old-list] > div").inner_text() == "Revised description"
+    assert earlier.evaluate("el=>getComputedStyle(el).fontWeight") == "400"
+    assert earlier.evaluate("el=>getComputedStyle(el).fontSize") == "17px"
+    assert "17 px" in field("size").locator("option:checked").inner_text()
+    assert inside("style[data-editpage-theme]").text_content() == "body{background:#fff}"
     inside(left + " button").click()
     field("target").select_option(label="Main page")
     apply()
@@ -290,9 +315,103 @@ def run(page):
     inside(header + " strong").click()
     delete()
     assert inside(header).count() == 0
+
+    # Match the sidebar and toggle editing workflow, including a nested control.
+    panel("Pages")
+    loc("#new-page").click()
+    path.fill("design")
+    command(loc("#create-page button").first.click)
+    add("Sidebar", "Navigation")
+    add("Button", "Experience")
+    button = left + " > [data-editpage-type=button]"
+    toggle = left + " > [data-editpage-type=toggle]"
+
+    def css(selector, key):
+        return inside(selector).evaluate("(el,key)=>getComputedStyle(el)[key]", key)
+
+    add("Toggle list", "Projects", "Left sidebar")
+    assert css(button, "fontWeight") == css(toggle + " summary", "fontWeight") == "400"
+    assert rect(button)["height"] == rect(toggle)["height"]
+    field("body").fill("A & B")
+    apply()
+    assert inside(toggle + " > div").inner_text() == "A & B"
+    add("Clickable text", "Contact", region="Toggle list", link="docs/contact.htm")
+    assert inside(toggle + " a").get_attribute("href") == "docs/contact.htm"
+    inside(toggle + " summary").click()
+    field("body").fill("Updated")
+    field("outline").select_option("hide")
+    apply()
+    assert "Updated" in inside(toggle).inner_text()
+    assert inside(toggle + " a").inner_text() == "Contact"
+    assert css(toggle, "borderTopWidth") == "0px" and css(button, "borderTopWidth") == "1px"
+    field("label").fill("Toggle list")
+    apply()
+    assert inside(toggle + " a").count() == 1
+    inside(button).click()
+    field("outline").select_option("show")
+    apply()
+    add("Text box", "Home", "Main page")
+    field("link").select_option(label="index.html")
+    assert field("buttonMode").is_checked()
+    apply()
+    assert inside(main + " a").get_attribute("href") == "index.html"
+    field("buttonMode").uncheck()
+    apply()
+    assert inside(main + " p").inner_text() == "Home"
+    add("Button", "About Me", "Left sidebar")
+    about = left + " > [data-editpage-type=button]:last-child"
+    button = left + " > [data-editpage-type=button]:first-of-type"
+    assert field("size").evaluate("el=>el.tagName") == "SELECT"
+    panel("Page Style")
+    loc("#theme [name=outlines]").uncheck()
+    loc("#add-font").click()
+    loc("#fonts .preset").last.locator("input").fill("Display")
+    loc("#fonts .preset").last.locator("select").select_option(label="Georgia")
+    loc("#add-size").click()
+    loc("#sizes .preset").last.locator("input[type=text]").fill("Menu")
+    loc("#sizes .preset").last.locator("input[type=number]").fill("19")
+    loc("#add-colour").click()
+    loc("#swatches .preset").last.locator("input[type=text]").fill("Ocean")
+    loc("#swatches .preset").last.locator("input[type=color]").fill("#114477")
+    command(loc("#theme [type=submit]").click)
+    assert css(about, "borderTopWidth") == "0px"
+    assert css(button, "borderTopWidth") == "1px"
+    for selector in [about, main + " p", toggle + " summary"]:
+        inside(selector).click()
+        for name in ("font", "size", "color"):
+            select = field(name)
+            assert select.evaluate("el=>el.tagName") == "SELECT"
+            select.select_option(index=select.locator("option").count() - 1)
+        apply()
+        assert css(selector, "fontFamily").startswith("Georgia")
+        assert css(selector, "fontSize") == "19px"
+        assert css(selector, "color") == "rgb(17, 68, 119)"
+    shot("presets")
+    loc("#sizes .preset").last.locator("input[type=number]").fill("22")
+    loc("#swatches .preset").last.locator("input[type=color]").fill("#437256")
+    loc("#fonts .preset").last.locator("select").select_option(label="Arial")
+    loc("#sizes .preset").nth(1).locator("button").click()
+    command(loc("#theme [type=submit]").click)
+    go("index.html")
+    go("design.html")
+    for selector in [about, main + " p", toggle + " summary"]:
+        assert css(selector, "fontFamily").startswith("Arial")
+        assert css(selector, "fontSize") == "22px"
+        assert css(selector, "color") == "rgb(67, 114, 86)"
+    assert css(button, "fontSize") != "22px"
+    assert css(toggle, "borderTopWidth") == "0px"
+    panel("Preview Settings")
+    loc("#select").uncheck()
+    inside(toggle + " summary").click()
+    assert inside(toggle + " a").is_visible()
+    page.wait_for_function('''() => document.querySelector("#frame").contentDocument
+        .getAnimations().every(animation=>animation.playState!=="running")''')
+    command(inside(toggle + " a").click)
+    assert loc("#pages [aria-current]").get_attribute("data-path") == "docs/contact.htm"
     assert not errors, errors
     print(
-        "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion and push payloads"
+        "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
+        "presets, outlines and toggle lists"
     )
 
 
