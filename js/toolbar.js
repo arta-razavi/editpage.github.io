@@ -1,7 +1,7 @@
-import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=styles1';
-import {container, editable, parentId, structural} from './layout.js?v=styles1';
-import {names, isBold} from './components.js?v=styles1';
-import {isHtml, pageLink} from './pages.js?v=styles1';
+import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=mobile1';
+import {container, editable, parentId, structural} from './layout.js?v=mobile1';
+import {names, isBold} from './components.js?v=mobile1';
+import {isHtml, pageLink} from './pages.js?v=mobile1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline',radius:'Corners'};
 const pair=(value,label)=>[value,label];
@@ -231,4 +231,42 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     url.onchange=()=>linkTo(url.value.trim().replaceAll('|','%7C'));
     if(type==='text' && fields.buttonMode && !href) dest.options[0].textContent='Choose page…';
   }
+}
+
+// These controls change the presentation on phones only. Content and links
+// stay on the single underlying element in both views.
+export function mobileToolbar(bar,{el,values,theme,index,count,change,reorder,reset}) {
+  bar.replaceChildren();
+  bar.onkeydown=null;
+  const tag=document.createElement('span');
+  tag.className='phone-tag';
+  tag.textContent='Mobile';
+  bar.append(tag);
+  function action(holder,title,text,run) {
+    const b=document.createElement('button');
+    b.type='button';b.textContent=text;b.title=title;
+    b.setAttribute('aria-label',title);
+    b.onclick=run;
+    holder.append(b);
+    return b;
+  }
+  const type=el.dataset.editpageType;
+  if(!structural(type)) {
+    const align=select(group(bar,'Align'),'mobileAlign','Mobile alignment',
+      [['left','Left'],['center','Centre'],['right','Right'],['fill','Full width']],values.align || 'left');
+    align.onchange=()=>change({align:align.value});
+    if(count>1) {
+      const holder=group(bar,'Order');
+      action(holder,'Move up','↑',()=>reorder(index-1)).disabled=index===0;
+      action(holder,'Move down','↓',()=>reorder(index+1)).disabled=index===count-1;
+    }
+  }
+  if(type!=='image' && type!=='window') {
+    const size=select(group(bar,'Text size'),'mobileSize','Mobile text size',
+      [['','Auto'],...theme.sizes.map(s=>pair(s.id,s.name))],values.size || '');
+    size.onchange=()=>change({size:size.value||undefined,sizePx:theme.sizes.find(p=>p.id===size.value)?.value});
+  }
+  const button=action(bar,'Reset mobile layout for this element','Reset mobile',reset);
+  button.className='split-pair';
+  button.disabled=!Object.keys(values).length;
 }

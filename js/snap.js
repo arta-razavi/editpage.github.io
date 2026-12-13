@@ -26,12 +26,43 @@ function space(axis,first,last) {
   return {axis:across(axis),coordinate:centre(first,across(axis)),from:end(first,axis),to:last[axis],spacing:true};
 }
 
-function magnets(a,rect,side,peers,box,gap) {
+function magnets(a,rect,side,peers,box,gap,siblings) {
   const cross=across(a), size=length(a);
   const start=!side||leading(side), finish=!side||!leading(side);
   const candidates=[];
   function offer(delta,priority,lines) {
     if(Math.abs(delta)<=radius) candidates.push({delta,priority,lines});
+  }
+  // Use the padded region for alignment, but measure the visible space
+  // all the way to the physical edge, including the page margin.
+  const mid=centre(box,a), outer=box.outer || box;
+  const inset=(r,left)=>({axis:cross,coordinate:centre(r,cross),spacing:true,margin:true,
+    from:left?outer[a]:end(r,a),to:left?r[a]:end(outer,a)});
+  const middle=r=>guide(a,mid,r,box);
+  if(start) offer(box[a]-rect[a],0,r=>[guide(a,box[a],r,box),inset(r,true)]);
+  if(finish) offer(end(box,a)-end(rect,a),0,r=>[guide(a,end(box,a),r,box),inset(r,false)]);
+
+  // The first half of a split can snap before its neighbour even exists.
+  // Mirror either edge of a sibling to centre a wider gutter or balance
+  // the outside margins, keeping the stationary resize handle fixed.
+  if(a==='left' && box.width>gap) {
+    const half=gap/2;
+    const split=r=>[middle(r),{axis:cross,coordinate:centre(r,cross),
+      from:mid-half,to:mid+half,spacing:true,margin:true}];
+    if(finish) offer(mid-half-end(rect,a),0,split);
+    if(start) offer(mid+half-rect[a],0,split);
+    for(const peer of siblings) {
+      if(!intersects(rect,peer,cross)) continue;
+      const onLeft=end(peer,a)<=mid-half+epsilon;
+      if(!onLeft && peer[a]<mid+half-epsilon) continue;
+      const outside=r=>[inset(peer,onLeft),inset(r,!onLeft)];
+      const inside=r=>{
+        const [l,h]=onLeft?[peer,r]:[r,peer];
+        return [middle(r),{...space(a,l,h),margin:true},...(Math.abs(l[a]+end(h,a)-2*mid)<epsilon?outside(r):[])];
+      };
+      if(start) offer(2*mid-end(peer,a)-rect[a],-1,onLeft?inside:outside);
+      if(finish) offer(2*mid-peer[a]-end(rect,a),-1,onLeft?outside:inside);
+    }
   }
   const alignments=new Map();
   for(const peer of [box,...peers]) {
@@ -136,7 +167,7 @@ export function snapRect({want,box,peers,occupied,parts,gap,edge='',free=false,m
       rect[size]=fixed-rect[a];
     } else rect[size]=clamp(rect[size],min[size],end(box,a)-rect[a]);
     if(free) continue;
-    for(const match of magnets(a,rect,side,peers,box,gap)) {
+    for(const match of magnets(a,rect,side,peers,box,gap,occupied || (parts ? peers : []))) {
       const next=adjust(rect,a,side,match.delta);
       if(next[a]<box[a]-epsilon || end(next,a)>end(box,a)+epsilon || next[size]<min[size]) continue;
       rect=next;

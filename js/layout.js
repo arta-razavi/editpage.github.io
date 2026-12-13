@@ -1,5 +1,6 @@
-import {choices, styledOptions} from './theme.js?v=styles1';
-import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=styles1';
+import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=mobile1';
+import {choices, styledOptions} from './theme.js?v=mobile1';
+import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=mobile1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -80,10 +81,32 @@ body:has(> [data-editpage-layout]) {margin:0}
   margin:var(--ep-extra) var(--ep-after) var(--ep-below) 0!important;
   max-width:max(0px,calc(100% - var(--ep-after,0px)))!important;min-width:0;
 }
+/* A balanced pair follows the available width as the desktop changes. */
+[data-editpage-grid] > [data-editpage-row] > [data-ep-pair],
+[data-editpage-layout] [data-editpage-grid] > [data-ep-pair] {
+  grid-column:1/-1; justify-self:var(--ep-side);
+  margin:0 var(--ep-inset) var(--ep-below)!important;
+  width:var(--ep-half)!important; max-width:calc(50% - var(--ep-space)/2 - var(--ep-inset))!important;
+}
 @container (max-width:480px) {
   [data-editpage-row] > [data-editpage-id] {--ep-indent:0px}
 }
-` + disclosureCSS;
+` + disclosureCSS + mobileCSS;
+
+const fixed='<!--editpage:fixed-->';
+const viewport='<meta name="viewport" content="width=device-width,initial-scale=1">';
+export const responsive=source=>!source.includes(fixed);
+export function setResponsive(source,enabled) {
+  let next=source.replace(fixed,'');
+  if(!enabled) next=/<\/head\s*>/i.test(next)?next.replace(/<\/head\s*>/i,fixed+'$&'):fixed+next;
+  return next.includes(start)?openLayout(next).save():next;
+}
+export function needsMobile(source) {
+  return source?.includes(start) && !source.includes('--ep-phone-size');
+}
+export function upgradeDraft(source) {
+  return needsMobile(source)?openLayout(source).save():source;
+}
 
 const start = '<!--editpage:layout-->', end = '<!--editpage:/layout-->';
 const content = '<!--editpage:content-->', close = '<!--editpage:/content-->';
@@ -127,6 +150,30 @@ function copyProperties(old,next,properties) {
     if(value) next.style.setProperty(name,value);
   }
 }
+function unpair(el) {
+  el.removeAttribute('data-ep-pair');
+  for(const name of ['--ep-side','--ep-inset','--ep-half']) el.style.removeProperty(name);
+}
+function pairRows(entries,point) {
+  if(!point.available) return;
+  const near=(a,b)=>Math.abs(a-b)<.1;
+  for(const l of entries) {
+    if(!l.node.matches(item) || l.left+l.width>point.available/2) continue;
+    const r=entries.find(q=>q!==l && q.node.matches(item) && near(l.top,q.top) &&
+      near(l.width,q.width) && near(l.left+q.left+q.width,point.available));
+    if(!r || entries.some(q=>q!==l && q!==r && q.top<l.top+Math.max(l.height,r.height) &&
+       q.top+q.height>l.top)) continue;
+    const gutter=r.left-l.left-l.width;
+    if(gutter<point.gap-.1) continue;
+    const half=near(gutter,point.gap)?'calc(50% - var(--ep-space)/2 - var(--ep-inset))':l.width+'px';
+    for(const p of [l,r]) {
+      p.node.dataset.epPair='';
+      p.node.style.setProperty('--ep-side',p===l?'start':'end');
+      p.node.style.setProperty('--ep-inset','min('+l.left+'px, max(0px, 50% - var(--ep-space)/2 - 16px))');
+      p.node.style.setProperty('--ep-half',half);
+    }
+  }
+}
 function arrange(area,placements,point) {
   const children=[...area.children].filter(n=>!n.matches(item));
   const entries=point.entries.map(p=>({...p,node:p.id ? findItem(area,p.id) : children[p.index]}))
@@ -158,6 +205,7 @@ function arrange(area,placements,point) {
       if(q.top>=p.top+p.height+point.gap-.1) bottom=Math.min(bottom,q.top);
       else if(p.top<q.top+q.height+point.gap-.1 && q.left>p.left) right=Math.min(right,q.left);
     }
+    unpair(p.node);
     const s=p.node.style;
     s.removeProperty('--ep-extra');
     s.setProperty('--ep-col',(xs.indexOf(p.left)+1)+' / '+(isFinite(right)?xs.indexOf(right)+1:-1));
@@ -165,6 +213,7 @@ function arrange(area,placements,point) {
     s.setProperty('--ep-after',isFinite(right)?'var(--ep-space)':'0px');
     s.setProperty('--ep-below',isFinite(bottom)?'var(--ep-space)':'0px');
   }
+  if(area.matches('[data-editpage-rows],[data-editpage-region=header]')) pairRows(entries,point);
   // Keep keyboard navigation in reading order even after moving an item up.
   const ordered=entries.filter(p=>p.node.matches(item)).sort((a,b)=>a.top-b.top||a.left-b.left);
   if(area.hasAttribute('data-editpage-rows')) {
@@ -177,6 +226,7 @@ function put(root, el, target, point) {
   const host = findItem(root, target);
   if (target && (!container(host) || el.contains(host))) throw Error('Choose another region.');
   const area=container(host) || rows(root);
+  unpair(el);
   for(const k of [...placement,'--ep-extra']) el.style.removeProperty(k);
   if(point?.rect) {
     el.style.removeProperty('--ep-x');
@@ -276,6 +326,11 @@ function openLayout(source) {
       for(const key of tracks) area.style.removeProperty(key);
       for(const label of area.children) for(const key of placement) label.style.removeProperty(key);
     }
+    root.toggleAttribute('data-ep-fixed',!responsive(source));
+    prepareMobile(root);
+    if(responsive(source) && !/<meta\b[^>]*\bname\s*=\s*["']?viewport\b/i.test(prefix)) {
+      prefix=/<\/head\s*>/i.test(prefix)?prefix.replace(/<\/head\s*>/i,viewport+'$&'):prefix+viewport;
+    }
     const style = '<style data-editpage-layout-style>'+layoutCSS+'</style>';
     if (sheet.test(prefix)) prefix = prefix.replace(sheet,()=>style);
     else if (/<\/head\s*>/i.test(prefix)) prefix = prefix.replace(/<\/head\s*>/i,match=>style+match);
@@ -286,7 +341,12 @@ function openLayout(source) {
 }
 
 function keepChildren(old, next) {
+  if(old.dataset.epMobile) next.dataset.epMobile=old.dataset.epMobile;
   copyProperties(old,next,[...placement,'--ep-extra']);
+  if(old.hasAttribute('data-ep-pair') && old.style.width===next.style.width) {
+    next.dataset.epPair='';
+    copyProperties(old,next,['--ep-side','--ep-inset','--ep-half']);
+  }
   const oldArea=container(old), newArea=container(next);
   if(oldArea?.hasAttribute('data-editpage-grid') && newArea) {
     newArea.dataset.editpageGrid='';
@@ -333,6 +393,7 @@ export function restyleItems(root, previous, theme) {
     const options = styledOptions(theme,type,old,choices(previous,type,old));
     restyle(el,type,options);
     el.dataset.editpageOptions = JSON.stringify(options);
+    phoneStyle(el,theme);
   }
 }
 export function restyleLayout(source, previous, theme) {
@@ -342,7 +403,18 @@ export function restyleLayout(source, previous, theme) {
   return save();
 }
 
-export function updateLayout(source, {type,id,ids=[id],plans,options,target='',point,remove=false,move=false}) {
+export function mobileLayout(source,changes) {
+  const {root,save}=openLayout(source);
+  for(const [id,values] of changes) {
+    const el=findItem(root,id);
+    if(!el) throw Error('Reopen the page to edit this element.');
+    if(values) el.dataset.epMobile=JSON.stringify(values);
+    else delete el.dataset.epMobile;
+  }
+  return save();
+}
+
+export function updateLayout(source, {type,id,ids=[id],plans,options,target='',point,phoneRank,remove=false,move=false}) {
   const {root,save} = openLayout(source);
   const nodes=ids.map(key=>findItem(root,key));
   const [old]=nodes;
@@ -366,6 +438,12 @@ export function updateLayout(source, {type,id,ids=[id],plans,options,target='',p
       const placements=plan.placements.map(p=>{
         const node=selected.get(p.id);
         if(!node || structural(node.dataset.editpageType)) throw Error('Select movable elements.');
+        if(p.resize) {
+          const o=JSON.parse(node.dataset.editpageOptions);
+          o.width=p.width;
+          node.style.width=p.width+'px';
+          node.dataset.editpageOptions=JSON.stringify(o);
+        }
         node.style.removeProperty('--ep-x');
         node.style.removeProperty('--ep-width');
         return {...p,node};
@@ -381,6 +459,7 @@ export function updateLayout(source, {type,id,ids=[id],plans,options,target='',p
   }
   const el = makeItem(type,options,id || crypto.randomUUID());
   if (old) keepChildren(old,el);
+  else if(Number.isInteger(phoneRank)) el.dataset.epMobile=JSON.stringify({rank:phoneRank});
   if (structural(type)) {
     old?.remove();
     dock(root,el);

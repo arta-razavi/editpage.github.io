@@ -1,13 +1,14 @@
-import {pageHistory} from './history.js?v=styles1';
-import {hitTest,roots} from './selection.js?v=styles1';
-import {toolbar} from './toolbar.js?v=styles1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=styles1';
+import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=mobile1';
+import {pageHistory} from './history.js?v=mobile1';
+import {hitTest,roots} from './selection.js?v=mobile1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=mobile1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=mobile1';
 import {starterFiles,pushStarter} from './starter.js';
-import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=styles1';
-import {enableMovement, enableResize, dropAt} from './move.js?v=styles1';
-import {component, labels, restyle, names, disclosureCSS} from './components.js?v=styles1';
-import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout} from './layout.js?v=styles1';
-import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=styles1';
+import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=mobile1';
+import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=mobile1';
+import {component, labels, restyle, names, disclosureCSS} from './components.js?v=mobile1';
+import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=mobile1';
+import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=mobile1';
 
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -170,11 +171,16 @@ function showGuides(drop,resizing=false) {
     return div;
   }
   for(const r of drop.ghosts || [drop.guide]) draw('ghost',r.left,r.top,r.width,r.height);
-  for(const {axis,coordinate,from,to,spacing} of drop.lines) {
+  for(const {axis,coordinate,from,to,spacing,margin} of drop.lines) {
     if(to<=from) continue;
     const vertical=axis==='left';
     draw('rule '+(vertical?'vertical':'horizontal')+(spacing?' measure':''),
       vertical?coordinate:from,vertical?from:coordinate,vertical?1:to-from,vertical?to-from:1);
+    if(margin && !vertical) {
+      const x=Math.max(1,Math.min(frame.clientWidth-35,(from+to)/2-17));
+      const y=coordinate>25?coordinate-22:coordinate+4;
+      draw('margin-label',x,y,34,16).textContent=Math.round(to-from);
+    }
   }
   if(resizing) {
     const x=Math.max(2,Math.min(frame.clientWidth-92,left+(width-90)/2));
@@ -182,9 +188,84 @@ function showGuides(drop,resizing=false) {
     draw('size-label',x,y,90,22).textContent=Math.round(width)+' × '+Math.round(height);
   }
 }
+const auto=$('#responsive');
+const phoneMode=()=>auto.checked && $('.seg [aria-pressed=true]').dataset.w==='390px';
+function syncPreview() {
+  $('#mobile-tip').hidden=!phoneMode();
+  if(!S.page) return;
+  const doc=frame.contentDocument;
+  if(!doc) return;
+  doc.documentElement.toggleAttribute('data-ep-desktop',!phoneMode());
+  const layout=doc.querySelector('[data-editpage-layout]');
+  if(layout) {
+    layout.toggleAttribute('data-ep-fixed',!auto.checked);
+    const sheet=doc.querySelector('style[data-editpage-layout-style]');
+    if(sheet && sheet.textContent!==layoutCSS) sheet.textContent=layoutCSS;
+    prepareMobile(layout);
+    if(phoneMode() && S.items.some(el=>el.closest('[data-editpage-type=sidebar]'))) {
+      const menu=layout.querySelector('[data-ep-menu]');
+      if(menu) menu.open=true;
+    }
+  }
+  if(S.items.length) selectMany(S.items,selectedIndex);
+  redraw();
+}
+$('#upgrade').onclick=()=>{
+  try {
+    const source=sourceText();
+    storeDraft(upgradeDraft(source),source);
+    if(showingPublished) open(S.page);
+    else syncPreview();
+  } catch(error) {say(error.message,true);}
+};
+auto.onchange=()=>{
+  if(!S.page) return;
+  try {
+    const source=sourceText();
+    storeDraft(setResponsive(source,auto.checked),source);
+    if(showingPublished) open(S.page);
+    else syncPreview();
+  } catch(error) {auto.checked=!auto.checked;say(error.message,true);}
+};
+function savePhone(updates) {
+  try {
+    const source=sourceText();
+    const changes=updates.map(([el,values])=>[el.dataset.editpageId,values]);
+    storeDraft(mobileLayout(source,changes),source);
+    for(const [el,values] of updates) {
+      if(values) el.dataset.epMobile=JSON.stringify(values);
+      else delete el.dataset.epMobile;
+    }
+    syncPreview();
+  } catch(error) {say(error.message,true);}
+}
+function adjustPhone(el,patch) {
+  savePhone([[el,{...mobileOptions(el),...patch}]]);
+}
+function reorderPhone(items,index) {
+  const family=mobilePeers(items[0]);
+  const peers=family.filter(node=>!items.includes(node));
+  const ranks=mobileRanks(peers,index,items.length);
+  const moving=family.filter(node=>items.includes(node));
+  const ordered=[...peers.slice(0,index),...moving,...peers.slice(index)];
+  if(ordered.every((node,i)=>node===family[i])) return;
+  savePhone(moving.map((el,i)=>[el,{...mobileOptions(el),rank:ranks[i]}]));
+  items[0].scrollIntoView({block:'nearest'});
+}
 const cancelResize=enableResize(pick,{
+  resize:(...args)=>phoneMode() && phoneResize(...args),
   selected:()=>S.sel,guide:showGuides,redraw,
   save(el,edge,drop) {
+    if(phoneMode()) {
+      const patch={};
+      if(/[ew]/.test(edge)) {
+        patch.width=drop.guide.width;
+        if(mobileOptions(el).align==='fill') patch.align='left';
+      }
+      if(edge.includes('s')) patch.height=drop.guide.height;
+      adjustPhone(el,patch);
+      return;
+    }
     const options=settings(el);
     if(/[ew]/.test(edge)) options.width=drop.guide.width;
     if(/[ns]/.test(edge)) options.height=drop.guide.height;
@@ -207,6 +288,8 @@ function place(div, el) {
   if(div===pick) {
     const type=el.dataset.editpageType;
     div.classList.toggle('resizable',!structural(type) && !el.querySelector('[data-ep-editor]'));
+    div.classList.toggle('phone',phoneMode());
+    div.classList.toggle('right',phoneMode() && mobileOptions(el).align==='right');
     div.classList.toggle('compact',r.width<46||r.height<28);
   }
   const parent=el.parentElement.closest('[data-editpage-main],[data-editpage-region],[data-editpage-type=window],[data-editpage-type=toggle]');
@@ -253,7 +336,21 @@ function selectMany(items,index=0) {
       remove.textContent='Delete';
       remove.title='Delete selected elements';
       remove.onclick=removeSelection;
-      properties.append(count,remove);
+      properties.append(count);
+      if(items.length===2 && !phoneMode() && parentId(items[0])===parentId(items[1]) &&
+         (!parentId(items[0]) || editable(items[0].parentElement)?.dataset.editpageType==='header')) {
+        const split=document.createElement('button');
+        split.className='split-pair';
+        split.textContent='Side by side';
+        split.title='Equal widths with a centred gap';
+        split.onclick=()=>{
+          const plan=splitPair(items);
+          if(!plan) return say('Choose a row with room across the page.');
+          saveLayout({ids:items.map(el=>el.dataset.editpageId),plans:[plan]});
+        };
+        properties.append(split);
+      }
+      properties.append(remove);
     }
   }
   redraw();
@@ -294,6 +391,14 @@ function connectPreview() {
   const previous=S.page;
   S.page = !page || page.endsWith('/') ? page + 'index.html' : page;
   selectItem(null); mark();
+  auto.checked=responsive(draft(S.page) || (S.cache.has(S.page)?sourceText():''));
+  syncPreview();
+  doc.addEventListener('toggle',e=>{
+    if(e.target.hasAttribute('data-ep-menu')) {
+      if(!e.target.open && S.items.some(n=>n.closest('[data-editpage-type=sidebar]'))) selectItem(null);
+      redraw();
+    }
+  },true);
   if(previous!==S.page) loadTheme(S.page).catch(err=>say(err.message,true));
   say('');
   doc.addEventListener('keydown',changes.shortcut);
@@ -308,7 +413,9 @@ function connectPreview() {
   enableMovement(doc,{
     enabled:()=>$('#select').checked,
     selected:()=>S.items,select:selectMany,marquee:showSelection,redraw,guide:showGuides,
+    phoneDrop:(items,y)=>phoneMode() ? mobileDrop(items,y) || false : undefined,
     save(items,drop) {
+      if(phoneMode()) return reorderPhone(items,drop.index);
       const ids=items.map(el=>el.dataset.editpageId);
       if(items.length>1) saveLayout({ids,plans:drop.plans});
       else saveLayout({...drop,id:ids[0],move:true});
@@ -316,7 +423,7 @@ function connectPreview() {
   });
   doc.addEventListener('keydown',boldShortcut);
   doc.addEventListener('click', (e) => {
-    if (!$('#select').checked) return;
+    if (!$('#select').checked || e.target.closest('[data-ep-menu]')) return;
     if (e.ctrlKey || e.metaKey) {
       const link=e.target.closest('a[href]'),summary=e.target.closest('summary');
       if(link) {
@@ -480,6 +587,7 @@ async function pullSite(target={}) {
     S.page = start?.path || null;
     mark();
     if(!S.page){
+      auto.disabled=true;$('#upgrade').hidden=true;
       clearInterval(readyTimer);selectItem(null);showingPublished=false;
       frame.hidden=true;frame.removeAttribute('src');$('#empty').hidden=false;hov.hidden=pick.hidden=true;
       pageTheme=readTheme('',localStorage.getItem(repoThemeKey()));showTheme(pageTheme);
@@ -503,7 +611,8 @@ $('#scripts').addEventListener('change', () => canShowPublished() ? openPublishe
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.seg button').forEach((o) => o.setAttribute('aria-pressed', o === b));
   frame.style.setProperty('--w', b.dataset.w);
-  setTimeout(redraw, 0);
+  if(showingPublished && S.page && phoneMode() && !$('#upgrade').hidden) open(S.page);
+  else syncPreview();
 }));
 
 // The compact rail keeps every section label available.
@@ -582,6 +691,7 @@ function inputGroup() {
 }
 function storeDraft(html,previous,{merge=inputGroup(),caret,theme}={}) {
   if(previous===html) return;
+  $('#upgrade').hidden=!needsMobile(html);
   const before=capturePage(previous,caret);
   if(theme) before.theme={from:JSON.stringify(theme),to:localStorage.getItem(repoThemeKey())};
   localStorage.setItem(draftKey(S.page),html);
@@ -607,7 +717,7 @@ const showTheme=themeControls(themeForm,values=>{
     }
     sheet.textContent=themeCSS(values);
     restyleItems(doc,previous,values);
-    if(S.sel) editSelection(S.sel,selectedIndex);
+    syncPreview();
     redraw();
   } catch(error){say(error.message,true);}
 });
@@ -616,7 +726,11 @@ async function loadTheme(page) {
   const key=draftKey(page);
   const raw=await bytes(page);
   if(key!==draftKey(S.page))return;
-  pageTheme=readTheme(raw?new TextDecoder().decode(raw):'',localStorage.getItem(repoThemeKey()));
+  const source=raw?new TextDecoder().decode(raw):'';
+  auto.checked=responsive(source);
+  auto.disabled=false;
+  $('#upgrade').hidden=!needsMobile(source);
+  pageTheme=readTheme(source,localStorage.getItem(repoThemeKey()));
   showTheme(pageTheme);
 }
 function requiresMigration(doc) {
@@ -674,6 +788,7 @@ function saveLayout(change,{typing=false,merge,caret}={}) {
       } else {
         S.items=[replaceControl(el,result.element)];
       }
+      if(!typing) prepareMobile(doc.querySelector('[data-editpage-layout]'));
       redraw();
     } else {
       pendingSelection={id:result.id,ids:result.ids,index:change.id?selectedIndex:0};
@@ -697,6 +812,10 @@ function restoreSelection(){
   if(!el) return;
   for(const item of items) for(let parent=item.parentElement;parent;parent=parent.parentElement) {
     if(parent.matches('details')) parent.open=true;
+  }
+  if(phoneMode() && items.some(el=>el.closest('[data-editpage-type=sidebar]'))) {
+    const menu=doc.querySelector('[data-ep-menu]');
+    if(menu) menu.open=true;
   }
   selectMany(items,pending.index);
   if(pending.caret) beginTyping(el,{field:pending.caret.field,caret:pending.caret});
@@ -727,6 +846,12 @@ function editSelection(el,index=0) {
   try {
     const {editpageId:id,editpageType:type}=el.dataset;
     const options=settings(el);
+    if(phoneMode()) {
+      const peers=mobilePeers(el);
+      return mobileToolbar(properties,{el,values:mobileOptions(el),theme:pageTheme,
+        index:peers.indexOf(el),count:peers.length,change:patch=>adjustPhone(el,patch),
+        reorder:index=>reorderPhone([el],index),reset:()=>savePhone([[el,null]])});
+    }
     toolbar(properties,{el,options,theme:pageTheme,page:S.page,tree:S.tree,index,
       change(next,target) {
         if(S.sel?.dataset.editpageId!==id) return;
@@ -815,7 +940,7 @@ function configureAddition(kind,drop=null) {
   const side=left?'right':right?'left':drop?.side || 'left';
   const options=additionOptions(kind,type,side);
   const target=drop?.target ?? (container(S.sel) ? S.sel.dataset.editpageId : parentId(S.sel));
-  saveLayout({type,options,target,point:drop?.point});
+  saveLayout({type,options,target,point:drop?.point,phoneRank:drop?.rank});
 }
 const additions={button:names.button,text:names.text,linkText:'Clickable text',...names};
 for(const [type,label] of Object.entries(additions)){
@@ -835,6 +960,7 @@ function paletteDrop(e) {
   const x=e.clientX-rect.left,y=e.clientY-rect.top;
   if(!dragType || !doc || x<0 || x>=rect.width || y<0 || y>=rect.height) return null;
   if(!dragSize) return {side:x<rect.width/2?'left':'right'};
+  if(phoneMode()) return phoneAddition(doc,x,y);
   return dropAt(doc,x,y,{size:dragSize,free:e.shiftKey});
 }
 dropLayer.ondragover=e=>{
@@ -853,7 +979,7 @@ dropLayer.ondrop=e=>{
 };
 
 $('#export').onclick=()=>{
-  const html=draft(S.page);
+  const html=upgradeDraft(draft(S.page));
   if(!html)return;
   const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
   const link=document.createElement('a');
@@ -871,7 +997,7 @@ $('#push').onclick=async()=>{
   if(!entry || !confirm('Commit '+page+' to '+target+' on '+branch+'?'))return;
   $('#push').disabled=true;
   try {
-    const data=new TextEncoder().encode(html);
+    const data=new TextEncoder().encode(upgradeDraft(html));
     let binary='';
     for(let i=0;i<data.length;i+=8192)binary+=String.fromCharCode(...data.subarray(i,i+8192));
     const response=await fetch(API+'/repos/'+target+'/contents/'+enc(page),{

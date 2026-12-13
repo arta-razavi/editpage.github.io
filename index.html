@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <link rel="stylesheet" href="css/style.css?v=styles1">
+  <link rel="stylesheet" href="css/style.css?v=mobile1">
 </head>
 <body>
   <aside id="left" aria-label="Workspace sidebar">
@@ -68,6 +68,9 @@
       <details><summary>Files</summary><div><ul id="tree"></ul></div></details>
       <details id="settings"><summary>Preview Settings</summary><div>
         <div class="seg" role="group" aria-label="Preview width"><button data-w="100%" aria-pressed="true">Desktop</button><span aria-hidden="true">|</span><button data-w="390px" aria-pressed="false">Mobile</button></div>
+        <label class="check"><input type="checkbox" id="responsive" checked disabled> Automatic mobile layout</label>
+        <button id="upgrade" type="button" hidden>Save mobile layout to draft</button>
+        <small id="mobile-tip" hidden>Drag to reorder within a section. Size, alignment and order apply only to mobile. Text and page content are shared.</small>
         <label class="check"><input type="checkbox" id="scripts" checked> Run scripts</label>
         <label class="check"><input type="checkbox" id="select"> Select elements</label><small>Ctrl+click a link or toggle to use it while editing. Hold Shift while dragging to skip alignment guides.</small>
       </div></details>
@@ -95,6 +98,6 @@
       <div id="drop-layer" hidden></div>
     </div>
   </main>
-  <script type="module" src="js/main.js?v=styles1"></script>
+  <script type="module" src="js/main.js?v=mobile1"></script>
 </body>
 </html>

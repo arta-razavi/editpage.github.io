@@ -30,6 +30,17 @@ Select a control and drag a corner or side handle to resize it. Guides also help
 
 Hold **Shift** to skip alignment while keeping minimum margins. Press **Escape** to cancel a move or resize. Positions and sizes are saved in the page’s HTML and CSS. Handles and guides stay in the editor.
 
+To create two equal columns, select two items in an open row of the main page or header and choose **Side by side**. The two items share the available width, with **Element gap** centred between them and **Edge margin** on either side. The pair adjusts as the desktop width changes. For a wider gap, drag or resize toward the opposite item's mirrored edge. Pink measurements show the distance to the region edges in pixels.
+
+## Mobile layout
+
+Choose **Preview Settings → Mobile** for a 390 px preview. **Automatic mobile layout** is enabled by default on each page. The exported page adapts at widths up to 640 px. The header stays at the top, **Menu** reveals the sidebars, and columns stack in reading order. Toolbars wrap, controls have room for tapping and images scale to fit.
+
+- With **Select elements** on, drag an item up or down in its section or use the order arrows. Drag a handle to resize. Choose alignment and text size in the mobile toolbar.
+- **Reset mobile** returns the selected item to its automatic layout. Changing the phone layout leaves desktop positions and sizes intact. Adding or deleting elements, editing content and changing Page Style affect both views.
+- Turn off **Automatic mobile layout** for a page to keep its desktop layout on small screens. Your mobile adjustments are retained.
+- On an older EditPage layout, choose **Save mobile layout to draft** if offered. The same conversion runs when you edit or export a draft. The layout rules apply to EditPage elements. Independently authored HTML keeps its own layout.
+
 ## Edit text and formatting
 
 Click **Add** and choose a component to place it immediately. Double-click a word in the preview to edit it. Drag across the text to select characters, then type to replace them. **Shift+Enter** inserts a line break. **Enter** or **Escape** finishes typing. Changes save automatically to the local draft.

@@ -37,3 +37,21 @@ assert.equal(place(rect(0,100),[],{free:true}).rect.left,20);
 assert.equal(place(rect(180,100),[far],{free:true}).rect.left,192);
 assert.equal(place(rect(20,100,100),[far],{edge:'e',free:true}).rect.width,68);
 console.log('PASS: magnetic alignment, matching sizes, equal spacing, Shift and clearance');
+
+// A centred split, equal outside margins, and a wider custom gutter.
+const region={...box,outer:rect(0,0,1000,800)};
+const left=rect(48,110,411),right=rect(541,110,411);
+const split=place(rect(20,100,471),[],{edge:'e',box:region});
+assert.equal(split.rect.width,474);
+assert.ok(split.lines.some(l=>l.from===494 && l.to===506));
+const mirror=place(rect(545,110,411),[left],{box:region});
+assert.deepEqual(mirror.rect,right);
+assert.ok(mirror.lines.some(l=>l.from===0 && l.to===48));
+assert.ok(mirror.lines.some(l=>l.from===952 && l.to===1000));
+assert.deepEqual(place(rect(48,110,407),[right],{edge:'e'}).rect,left);
+assert.deepEqual(place(rect(546,110,406),[left],{edge:'w'}).rect,right);
+assert.deepEqual(place(rect(541,110,406),[left],{edge:'e'}).rect,right);
+assert.deepEqual(place(rect(51,110,408),[right],{edge:'w'}).rect,left);
+assert.equal(place(rect(545,110,411),[left],{free:true}).rect.left,545);
+assert.equal(place(rect(303,110,183),[],{box:rect(175,20,650,760),gap:20,edge:'e'}).rect.width,187);
+console.log('PASS: edge insets, centred gaps and mirrored resize handles');

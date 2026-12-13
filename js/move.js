@@ -1,6 +1,7 @@
-import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=styles1';
-import {editable, container, structural} from './layout.js?v=styles1';
-import {snapRect} from './snap.js?v=styles1';
+import {insertion,mobilePeers} from './mobile.js?v=mobile1';
+import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=mobile1';
+import {editable, container, structural} from './layout.js?v=mobile1';
+import {snapRect} from './snap.js?v=mobile1';
 
 const id=el=>el?.dataset.editpageId;
 const rect=el=>{
@@ -19,13 +20,14 @@ function bounds(doc,area,gap) {
   const view=doc.defaultView;
   if(area===doc.body) {
     const margin=parseFloat(view.getComputedStyle(doc.documentElement).getPropertyValue('--ep-margin')||'24');
-    return {left:margin,top:margin-view.scrollY,width:doc.documentElement.clientWidth-2*margin,
+    return {outer:{left:0,top:0,width:doc.documentElement.clientWidth,height:view.innerHeight},left:margin,top:margin-view.scrollY,width:doc.documentElement.clientWidth-2*margin,
       height:Math.max(view.innerHeight,doc.documentElement.scrollHeight)-2*margin};
   }
   const r=rect(area),css=view.getComputedStyle(area);
   const emptyWindow=area.dataset.editpageType==='window' && !area.querySelector(':scope > [data-editpage-id]');
   const inset=side=>emptyWindow ? gap : parseFloat(css['padding'+side]);
-  return {left:r.left+area.clientLeft+inset('Left')-area.scrollLeft,
+  return {outer:{left:r.left+area.clientLeft,top:r.top+area.clientTop,width:area.clientWidth,height:area.clientHeight},
+    left:r.left+area.clientLeft+inset('Left')-area.scrollLeft,
     top:r.top+area.clientTop+inset('Top')-area.scrollTop,
     width:area.clientWidth-inset('Left')-inset('Right'),
     height:Math.max(area.scrollHeight,area.clientHeight)-inset('Top')-inset('Bottom')};
@@ -69,6 +71,14 @@ function growRegion(host,box,want,edge) {
   if(type==='header' || type==='toggle') box.height=Math.max(box.height,want.height+Math.max(0,want.top-box.top));
 }
 
+// New items share a section with desktop, but only get a phone order.
+export function phoneAddition(doc,x,y) {
+  const host=targetAt(doc,x,y,[]);
+  const area=container(host) || doc.querySelector('[data-editpage-rows]') || doc.body;
+  const first=elements(area,host).find(el=>id(el));
+  return {target:id(host)||'',...insertion(area,first?mobilePeers(first):[],y)};
+}
+
 // Use the actual content box, including padding, scroll position and borders.
 // Reference lines may cross regions. Only siblings constrain the drop.
 export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}={}) {
@@ -105,7 +115,7 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}=
     solution=plan();
   }
   if(!solution) return null;
-  return {target:id(host)||'',point:{entries:entries.map(r=>local(r,box)),rect:local(solution.rect,box),gap},
+  return {target:id(host)||'',point:{available:box.width,entries:entries.map(r=>local(r,box)),rect:local(solution.rect,box),gap},
     guide:solution.rect,lines:solution.lines};
 }
 
@@ -142,23 +152,24 @@ function groupDrop(doc,items,drag,e) {
   }
   if(xMax<xMin-.05 || yMax<yMin-.05) return null;
   const box={left:xMin,top:yMin,width:Math.max(0,xMax-xMin)+width,height:Math.max(0,yMax-yMin)+height};
+  if(scenes.size===1) box.outer=scenes.values().next().value.box.outer;
   const want={left:left+e.clientX-drag.x,top:top+e.clientY-drag.y,width,height};
   const peers=[...scenes.values()].flatMap(s=>s.entries);
   const solution=snapRect({want,box,peers,parts,free:e.shiftKey,gap});
   if(!solution) return null;
   const placed=p=>({id:id(p.el),left:solution.rect.left+p.left,top:solution.rect.top+p.top,width:p.width,height:p.height});
   const plans=[...scenes.values()].map(s=>({
-    target:s.target,gap,entries:s.entries.map(r=>local(r,s.box)),
+    target:s.target,gap,available:s.box.width,entries:s.entries.map(r=>local(r,s.box)),
     placements:s.parts.map(p=>local(placed(p),s.box))
   }));
   return {plans,guide:solution.rect,ghosts:parts.map(placed),lines:solution.lines};
 }
 
-export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,redraw}) {
+export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,redraw,phoneDrop}) {
   let drag,suppressClick=false;
   doc.addEventListener('pointerdown',e=>{
     suppressClick=false;
-    if(!enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
+    if(e.target.closest('[data-ep-menu]') || !enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
     const {el,border}=hitTest(e);
     if(e.target.isContentEditable) return;
     if(border || e.shiftKey && el) {
@@ -197,8 +208,8 @@ export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,r
       drag.hits=enclosed(doc,box,drag.add);
       marquee(drag.hits,box);
     } else {
-      drag.drop=drag.items.length>1 ? groupDrop(doc,drag.items,drag,e) :
-        dropAt(doc,e.clientX,e.clientY,{moving:drag.el,dx:drag.dx,dy:drag.dy,free:e.shiftKey});
+      drag.drop=phoneDrop?.(drag.items,e.clientY) ?? (drag.items.length>1 ? groupDrop(doc,drag.items,drag,e) :
+        dropAt(doc,e.clientX,e.clientY,{moving:drag.el,dx:drag.dx,dy:drag.dy,free:e.shiftKey}));
       guide(drag.drop);
     }
   },true);
@@ -234,7 +245,7 @@ export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,r
 
 // The resize handles live in the editor overlay. Pointer capture keeps a
 // continuous drag as the cursor moves between that overlay and the iframe.
-export function enableResize(pick,{selected,guide,save,redraw}) {
+export function enableResize(pick,{selected,guide,save,redraw,resize}) {
   let drag;
   for(const edge of ['nw','n','ne','e','se','s','sw','w']) {
     const handle=document.createElement('span');
@@ -255,7 +266,7 @@ export function enableResize(pick,{selected,guide,save,redraw}) {
     const {el,edge,start,x,y}=drag;
     const dx=e.clientX-x,dy=e.clientY-y;
     if(!drag.drop && Math.hypot(dx,dy)<2) return;
-    drag.drop=dropAt(el.ownerDocument,0,0,{moving:el,edge,start,dx,dy,free:e.shiftKey});
+    drag.drop=resize?.(el,edge,start,dx,dy) || dropAt(el.ownerDocument,0,0,{moving:el,edge,start,dx,dy,free:e.shiftKey});
     guide(drag.drop,true);
   });
   function end(e,cancel=false) {
@@ -272,4 +283,20 @@ export function enableResize(pick,{selected,guide,save,redraw}) {
   const cancel=()=>{if(drag) end({pointerId:drag.pointer},true);};
   window.addEventListener('blur',cancel);
   return cancel;
+}
+
+// Put two selected controls on one row using the same coordinates and
+// clearance as pointer placement. Never push another control out of its way.
+export function splitPair(items) {
+  const [a,b]=items, host=editable(a.parentElement);
+  if(items.length!==2 || host!==editable(b.parentElement) ||
+     host && host.dataset.editpageType!=='header') return;
+  const doc=a.ownerDocument,area=region(doc,host),gap=pageGap(doc);
+  const box=bounds(doc,area,gap), width=(box.width-gap)/2;
+  const entries=neighbours(area,host,items).map(p=>local(p,box));
+  const sorted=items.map(el=>({...local(rect(el),box),id:id(el)})).sort((p,q)=>p.left-q.left||p.top-q.top);
+  const placements=sorted.map((p,i)=>({...p,left:i*(width+gap),top:Math.min(...sorted.map(s=>s.top)),width,resize:true}));
+  const top=placements[0].top, bottom=top+Math.max(...placements.map(p=>p.height));
+  if(width<32 || entries.some(p=>p.top<bottom+gap-.05 && p.top+p.height+gap>top+.05)) return;
+  return {target:id(host)||'',available:box.width,entries,gap,placements};
 }

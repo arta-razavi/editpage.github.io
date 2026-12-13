@@ -287,11 +287,25 @@ def run(page):
     assert rect(main + " [data-editpage-row]:last-child button")["top"] > rect(main)["top"] + 200
     panel("Preview Settings")
     loc('[data-w="390px"]').click()
+    assert loc("#responsive").is_checked()
+    assert loc(".seg button").all_inner_texts()==["Desktop","Mobile"]
+    assert inside(left).is_hidden() and inside(right).is_hidden()
+    assert rect(main)["width"] == 390
+    assert rect(header + " nav")["right"] <= 390 - 15
     shot("mobile")
-    assert rect(header + " nav")["right"] <= 390 - 18
+    menu = inside("[data-ep-menu] summary")
+    menu.click()
+    assert inside(left).is_visible() and inside(right).is_visible()
+    assert rect(right + " a")["right"] <= 390 - 15
+    assert rect(right + " a")["height"] >= 44
+    shot("mobile-menu")
+    menu.click()
+    loc("#responsive").uncheck()
     assert rect(right)["right"] <= 390 and rect(right)["left"] == rect(main)["right"]
     assert rect(left)["right"] == rect(main)["left"]
     assert rect(right + " a")["right"] <= rect(right)["right"] - 18
+    loc("#responsive").check()
+    assert menu.is_visible()
     loc('[data-w="100%"]').click()
     loc("#select").uncheck()
     command(inside(right + " a").click)
@@ -956,13 +970,166 @@ def run(page):
     assert [p["name"] for p in migrated["theme"]["sizes"]] == ["Default", "Banner"]
     assert migrated["button"]["radius"] == 3 and migrated["button"]["stroke"] == "#aaccff"
     assert migrated["button"]["font"] == "Tahoma, sans-serif" and migrated["button"]["size"] == 27
+    # Balance a pair, then give one a mobile-only position and size.
+    panel("Pages")
+    loc("#new-page").click()
+    loc('#create-page [name=path]').fill("Responsive")
+    command(loc("#create-page button").first.click)
+    panel("Page Style")
+    loc("#theme [name=margin]").fill("24")
+    loc("#theme [name=gap]").fill("12")
+    add("Button", "Left")
+    add("Button", "Right")
+    l, r = item("Left"), item("Right")
+    inside(l).click(modifiers=["Shift"])
+    props.get_by_role("button",name="Side by side").click()
+
+    def balanced(margin, gap):
+        page.wait_for_function("""() => document.querySelector("#left").getAnimations().every(a=>a.playState!=="running")""")
+        a,b,region=rect(l),rect(r),rect(main)
+        assert abs(a["width"]-b["width"])<.1, (a,b)
+        assert abs(a["left"] - region["left"] - margin)<.1, (a,region)
+        assert abs(region["right"]-b["right"]-margin)<.1, (b,region)
+        assert abs(b["left"]-a["right"]-gap)<.1, (a,b)
+        assert a["top"] == b["top"]
+    balanced(24,12)
+    shot("split")
+    command(loc("#undo").click)
+    assert rect(l)["width"]<200
+    command(loc("#redo").click)
+    balanced(24,12)
+    panel("Page Style")
+    loc("#theme [name=margin]").fill("30")
+    loc("#theme [name=gap]").fill("16")
+    balanced(30,16)
+    page.set_viewport_size({"width":1250,"height":920})
+    balanced(30,16)
+    page.set_viewport_size({"width":1440,"height":920})
+    preset("size","Phone label",18)
+    panel("Preview Settings")
+    inside(l).click()
+    loc('[data-w="390px"]').click()
+    assert rect(r)["top"] >= rect(l)["bottom"]+12 and rect(l)["left"]==rect(r)["left"]
+    field("mobileSize").select_option(label="Phone label")
+    assert css(l,"fontSize")=="18px"
+    resize("e",-100,0)
+    field("mobileAlign").select_option(label="Centre")
+    assert abs(rect(l)["left"]-50-15.6)<1, rect(l)
+    props.get_by_role("button",name="Move down").click()
+    assert rect(l)["top"] > rect(r)["top"]
+    saved_left = rect(l)
+    move(l,main,(100,10),reload=False)
+    assert rect(l)["top"]<rect(r)["top"], (saved_left,rect(l),rect(r))
+    props.get_by_role("button",name="Move down").click()
+    assert rect(l)["top"]>rect(r)["top"]
+    shot("phone-edits")
+    loc('[data-w="100%"]').click()
+    balanced(30,16)
+    assert css(l,"fontSize")!="18px"
+    loc('[data-w="390px"]').click()
+    props.get_by_role("button",name="Reset mobile").click()
+    assert rect(l)["top"] < rect(r)["top"] and rect(l)["width"]==rect(r)["width"]
+    command(loc("#undo").click)
+    assert rect(l)["top"] > rect(r)["top"]
+    loc('[data-w="100%"]').click()
+    add("Header","Portfolio")
+    add("Sidebar","Navigation")
+    add("Button","Home",link="index.html")
+    add("Image box",region="Main page")
+    field("width").fill("800")
+    field("height").fill("400")
+    panel("Repository")
+    with page.expect_download() as download:
+        loc("#export").click()
+    output = Path(download.value.path()).read_text()
+    example=page.context.new_page()
+    example.set_content(output)
+    assert example.locator('meta[name="viewport"]').count()==1
+    for width in [320,390,430,640]:
+        example.set_viewport_size({"width":width,"height":780})
+        assert example.locator(left).is_hidden()
+        assert example.locator(l).bounding_box()["y"]>example.locator(r).bounding_box()["y"]
+        assert example.locator(l).evaluate("el=>getComputedStyle(el).fontSize")=="18px"
+        assert example.evaluate("document.documentElement.scrollWidth") <= width
+        image = example.locator("[data-editpage-type=image]").bounding_box()
+        assert image["width"]<=width-24 and abs(image["height"]*2-image["width"])<1, image
+        menu=example.locator("[data-ep-menu] summary")
+        menu.click()
+        assert example.locator(left+" a").is_visible()
+        menu.click()
+    example.set_viewport_size({"width":1250,"height":900})
+    assert example.locator(left).is_visible()
+    assert example.locator("[data-ep-menu]").is_hidden()
+    assert example.locator(l).bounding_box()["y"]==example.locator(r).bounding_box()["y"]
+    example.close()
+
+    panel("Pages")
+    loc("#new-page").click()
+    loc('#create-page [name=path]').fill("Mirror")
+    command(loc("#create-page button").first.click)
+    panel("Page Style")
+    loc("#theme [name=margin]").fill("24")
+    loc("#theme [name=gap]").fill("12")
+    panel("Add")
+    add("Custom window")
+    stage=rect(main)
+    w1=main+" [data-editpage-type=window]"
+    half=(stage["width"]-48-12)/2
+    resize("e",half-240-3,0)
+    assert abs(rect(w1)["width"]-half)<.1, rect(w1)
+    drop("Custom window",main,stage["width"]-24-240-3,24)
+    windows=inside('[data-editpage-type=window]')
+    resize("w",-(half-240)+4,0)
+    a,b=windows.nth(0).bounding_box(),windows.nth(1).bounding_box()
+    assert abs(a["width"]-b["width"])<.1 and abs(b["x"]-a["x"]-a["width"]-12)<.1, (a,b)
+    shot("windows")
+    panel("Preview Settings")
+    loc('[data-w="390px"]').click()
+    a,b=windows.nth(0).bounding_box(),windows.nth(1).bounding_box()
+    assert b["y"] >= a["y"]+a["height"]+11.9, (a,b)
+    assert abs(a["height"]-a["width"]*144/half)<1, a
+    # Drag a new item to the top of the phone layout. Desktop positions stay intact.
+    panel("Add")
+    drop("Button", main, 55, 3)
+    type_text("Mobile first")
+    assert inside(item("Mobile first")).bounding_box()["y"]<windows.nth(0).bounding_box()["y"]
+    panel("Preview Settings")
+    loc('[data-w="100%"]').click()
+    a,b=windows.nth(0).bounding_box(),windows.nth(1).bounding_box()
+    assert a["y"]==b["y"] and abs(a["width"]-b["width"])<.1
+    assert inside(item("Mobile first")).bounding_box()["y"]>a["y"]
+
+    # Opening a previous release's draft offers an upgrade without touching
+    # the source sections authored outside EditPage.
+    panel("Repository")
+    with page.expect_download() as download:
+        loc("#export").click()
+    saved = Path(download.value.path()).read_text()
+    old = saved.replace("--ep-phone-size","--older-size").replace(
+        '<meta name="viewport" content="width=device-width,initial-scale=1">', '')
+    old = old.replace("<!--editpage:content-->", "<!--editpage:content-->"+ORIGINAL)
+    page.evaluate("""html=>{
+        const key=Object.keys(localStorage).find(k=>k.includes('"Mirror.html"'));
+        localStorage.setItem(key,html);
+    }""",old)
+    go("Mirror.html")
+    panel("Preview Settings")
+    loc("#upgrade").click()
+    assert loc("#upgrade").is_hidden()
+    panel("Repository")
+    with page.expect_download() as download:
+        loc("#export").click()
+    updated = Path(download.value.path()).read_text()
+    assert ORIGINAL in updated and "--ep-phone-size" in updated
+    assert updated.count('name="viewport"')==1
     assert not errors, errors
     print(
         "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
         "inline editing, Shift+Enter, Ctrl+click, shared bold, scrolling toolbar, presets, outlines, toggles, "
         "sidebar positions, snap guides, resize handles, exported layout, text border selection, "
         "marquee selection, group moves, cancellation, group deletion, double-click editing, text selection, per-page undo/redo, "
-        "preset creation, renaming, removal, inherited button settings and dimensions"
+        "preset creation, renaming, removal, inherited button settings and dimensions, "
+        "mobile reflow, menu, overrides, HTML export and symmetric layout"
     )
 
 
