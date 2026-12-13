@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <link rel="stylesheet" href="css/style.css?v=insert1">
+  <link rel="stylesheet" href="css/style.css?v=preview1">
 </head>
 <body>
   <aside id="left" aria-label="Workspace sidebar">
@@ -71,8 +71,9 @@
         <label class="check"><input type="checkbox" id="responsive" checked disabled> Automatic mobile layout</label>
         <button id="upgrade" type="button" hidden>Save mobile layout to draft</button>
         <small id="mobile-tip" hidden>Drag to reorder within a section. Size, alignment and order apply only to mobile. Text and page content are shared.</small>
-        <label class="check"><input type="checkbox" id="scripts" checked> Run scripts</label>
-        <label class="check"><input type="checkbox" id="select"> Select elements</label><small>Ctrl+click a link or toggle to use it while editing. Hold Shift while dragging to skip alignment guides.</small>
+        <label class="check"><input type="checkbox" id="scripts" checked> Run scripts in Preview</label>
+        <label class="check"><input type="checkbox" id="select" checked> Edit mode (select elements)</label>
+        <small>Turn off Edit mode to enter Preview. Only run scripts on pages you trust. In Edit, use Ctrl+click for links and toggles.</small>
       </div></details>
     </nav>
   </aside>
@@ -87,17 +88,24 @@
         </button>
       </div>
       <div id="properties" role="group" aria-label="Element toolbar"></div>
+      <button type="button" id="mode" disabled aria-pressed="false" title="Preview this page">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="eye"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></g>
+          <path class="pencil" d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>
+        </svg>
+        <span>Preview</span>
+      </button>
     </header>
     <div id="feedback" role="status" hidden></div>
     <div class="canvas" id="canvas">
       <div class="empty" id="empty"><h1>Open a GitHub Pages site</h1><p>Choose Repository and pull a site to start editing.</p></div>
-      <iframe id="frame" title="Site preview" sandbox="allow-same-origin" allow="fullscreen" hidden></iframe>
+      <iframe id="frame" title="Page editor" sandbox="allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>
       <div id="hov" class="ov" hidden></div><div id="pick" class="ov pick" hidden></div>
       <div id="multi" aria-hidden="true"></div><div id="marquee" class="ov" hidden></div>
       <div id="guides" aria-hidden="true" hidden></div>
       <div id="drop-layer" hidden></div>
     </div>
   </main>
-  <script type="module" src="js/main.js?v=labels1"></script>
+  <script type="module" src="js/main.js?v=preview1"></script>
 </body>
 </html>

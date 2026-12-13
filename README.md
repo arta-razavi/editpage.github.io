@@ -34,11 +34,19 @@ Hold **Shift** to skip alignment while keeping minimum margins. Press **Escape**
 
 To create two equal columns, select two items in an open row of the main page or header and choose **Side by side**. The two items share the available width, with **Element gap** centred between them and **Edge margin** on either side. The pair adjusts as the desktop width changes. For a wider gap, drag or resize toward the opposite item's mirrored edge. Pink measurements show the distance to the region edges in pixels.
 
+## Preview a draft
+
+Every repository opens in **Edit** with site scripts blocked. Choose **Preview** at the right of the toolbar to try the current page with your local changes. Choose **Edit** to stop the scripts and return to your draft. Interactions with the running page stay out of your saved HTML and undo history.
+
+Only run scripts from pages you trust. To keep scripts off, uncheck **Preview Settings → Run scripts in Preview** before opening Preview. This setting starts off for private repositories.
+
+Interactive pages run in a separate sandbox with no access to the editor's document, storage or GitHub token. The preview can run inline scripts and load public assets from the site's GitHub Pages host. Unpublished sites can use inline scripts. External services, embedded frames, pop-ups and form submissions may be unavailable. Use **Pages** to switch to another local draft.
+
 ## Mobile layout
 
 Choose **Preview Settings → Mobile** for a 390 px preview. **Automatic mobile layout** is enabled by default on each page. The exported page adapts at widths up to 640 px. The header stays at the top, **Menu** reveals the sidebars, and columns stack in reading order. Toolbars wrap, controls have room for tapping and images scale to fit.
 
-- With **Select elements** on, drag an item up or down in its section or use the order arrows. Drag a handle to resize. Choose alignment and text size in the mobile toolbar.
+- In **Edit** mode, drag an item up or down in its section or use the order arrows. Drag a handle to resize. Choose alignment and text size in the mobile toolbar.
 - **Reset mobile** returns the selected item to its automatic layout. Changing the phone layout leaves desktop positions and sizes intact. Adding or deleting elements, editing content and changing Page Style affect both views.
 - Turn off **Automatic mobile layout** for a page to keep its desktop layout on small screens. Your mobile adjustments are retained.
 - On an older EditPage layout, choose **Save mobile layout to draft** if offered. The same conversion runs when you edit or export a draft. The layout rules apply to EditPage elements. Independently authored HTML keeps its own layout.
@@ -63,7 +71,7 @@ Continuous typing, moving a group and deleting a selection each take one step. E
 
 ## Link and publish pages
 
-Choose **Add → Clickable text**, or select an existing text box, button or toolbar item and choose **Link to**. Choose a page, a URL or a section. **Ctrl+click** a link or toggle to use it while editing. Command works on Mac. Turn off **Select elements** in **Preview Settings** for normal navigation. Exported pages use relative links.
+Choose **Add → Clickable text**, or select an existing text box, button or toolbar item and choose **Link to**. Choose a page, a URL or a section. **Ctrl+click** a link or toggle to use it while editing. Command works on Mac. Choose **Preview** for normal clicks. Exported pages use relative links.
 
 A black dot in **Pages** marks the page you are viewing. Hover over the coloured dot beside **EditPage** or expand a sidebar section to see the status.
 

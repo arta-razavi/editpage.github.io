@@ -587,7 +587,7 @@ def run(page):
     command(loc("#create-page button").first.click)
     assert loc(".topbar").evaluate("""e => getComputedStyle(e).backgroundColor ===
         getComputedStyle(document.querySelector('#left')).backgroundColor""")
-    assert not loc(".topbar").inner_text()
+    assert not props.inner_text() and loc("#mode").inner_text() == "Preview"
     panel("Page Style")
     loc("#theme [name=margin]").fill("24")
     loc("#theme [name=gap]").fill("12")
@@ -1265,6 +1265,52 @@ def run(page):
     type_text("Inside")
     assert inside(window+" "+item("Inside")).count() == 1
 
+    # The executable copy can change its own DOM, never the editable draft.
+    files["demo.html"] = HTML.replace("</body>", """
+        <p id="demo">Static</p>
+        <script>document.getElementById('demo').textContent = 'Interactive'</script>
+        </body>""")
+    pull()
+    go("demo.html")
+    assert loc("#select").is_checked() and loc("#scripts").is_checked()
+    assert loc("#frame").get_attribute("sandbox") == "allow-same-origin"
+    assert inside("#demo").inner_text() == "Static" and not loc("#preview").count()
+    add("Text box", "Draft only")
+    panel("Preview Settings")
+    loc("#mode").click()
+    live = page.frame_locator("#preview").locator
+    live("#demo").filter(has_text="Interactive").wait_for()
+    assert live("body").get_by_text("Draft only", exact=True).count() == 1
+    assert loc("#preview").get_attribute("sandbox") == "allow-scripts"
+    assert loc("#preview").evaluate("frame => frame.contentDocument === null")
+    assert live("#demo").evaluate("""() => {
+        function denied(read) {
+            try { read(); return false; } catch (e) { return e.name === 'SecurityError'; }
+        }
+        return self.origin === 'null' && denied(() => parent.document) &&
+            denied(() => localStorage) && denied(() => document.cookie);
+    }""")
+    assert loc("#mode").inner_text() == "Edit" and not loc("#select").is_checked()
+    loc("#scripts").uncheck()
+    assert not loc("#preview").count() and inside("#demo").inner_text() == "Static"
+    loc("#mode").click()
+    loc("#mode").click()
+    assert not loc("#preview").count()
+    loc("#scripts").check()
+    live("#demo").filter(has_text="Interactive").wait_for()
+    loc("#mode").click()
+    assert not loc("#preview").count() and loc("#select").is_checked()
+    assert inside("#demo").inner_text() == "Static"
+    assert inside("body").get_by_text("Draft only", exact=True).is_visible()
+    loc("#mode").click()
+    command(loc("#undo").click)
+    assert loc("#select").is_checked() and not loc("#preview").count()
+    assert not inside("body").get_by_text("Draft only", exact=True).count()
+    loc("#mode").click()
+    live("#demo").filter(has_text="Interactive").wait_for()
+    go("index.html")
+    assert not loc("#preview").count() and loc("#select").is_checked()
+
     assert not errors, errors
     print(
         "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
@@ -1272,7 +1318,8 @@ def run(page):
         "sidebar positions, snap guides, resize handles, exported layout, text border selection, "
         "marquee selection, group moves, cancellation, group deletion, double-click editing, text selection, per-page undo/redo, "
         "preset creation, renaming, removal, inherited button settings and dimensions, "
-        "mobile reflow, menu, overrides, HTML export, symmetric layout and row, group and sidebar insertion"
+        "mobile reflow, menu, overrides, HTML export, symmetric layout and row, group and sidebar insertion, "
+        "script-free editing, isolated draft preview and script shutdown"
     )
 
 

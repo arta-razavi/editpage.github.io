@@ -1,3 +1,4 @@
+import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
 import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=insert1';
 import {pageHistory} from './history.js?v=insert1';
 import {hitTest,roots} from './selection.js?v=labels1';
@@ -14,9 +15,10 @@ const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
 const S = { owner: '', repo: '', branch: '', token: '', tree: [], entries: new Map(), cache: new Map(), page: null, items: [],
   get sel(){return this.items.length===1?this.items[0]:null;},
-  sid: crypto.randomUUID().slice(0, 8) };
-let publishedUrl = null;
-let showingPublished = false;
+  sid: crypto.randomUUID() };
+let publicRoot = null;
+const preview=scriptedPreview($('#canvas'));
+const mode=$('#mode'),select=$('#select'),scripts=$('#scripts');
 let readyTimer;
 let connectedDocument;
 const frame = $('#frame'), hov = $('#hov'), pick = $('#pick');
@@ -46,9 +48,9 @@ const swReady = ('serviceWorker' in navigator && !location.pathname.includes('/_
 swReady.catch(() => {});
 
 // ---------- GitHub ----------
-async function gh(path) {
+async function gh(path,token=S.token) {
   const headers = { Accept: 'application/vnd.github+json' };
-  if (S.token) headers.Authorization = 'Bearer ' + S.token;
+  if (token) headers.Authorization = 'Bearer ' + token;
   const r = await fetch(API + path, { headers });
   if (!r.ok) {
     const why = { 401: 'GitHub rejected the token.', 404: 'Repository not found, or the token cannot access it.', 403: 'GitHub refused the request. You may have hit the rate limit; adding a token raises it.' };
@@ -63,11 +65,10 @@ function parseRepo(v) {
   try { url = new URL(input.includes('://') ? input : 'https://' + input); }
   catch { return null; }
   if (/^https?:$/.test(url.protocol) && /^[a-z0-9-]+\.github\.io$/i.test(url.hostname) && !url.port && !url.username && !url.password) {
-    url.protocol = 'https:';
     const owner = url.hostname.split('.')[0];
     const first = url.pathname.split('/')[1];
     const repo = first && !/\.html?$/i.test(first) ? first : url.hostname;
-    return { owner, repo, published: url.href };
+    return { owner, repo };
   }
   const m = input.replace(/\/$/, '').replace(/\.git$/, '').match(/^(?:(?:https?:\/\/)?github\.com\/)?([\w.-]+)\/([\w.-]+)$/i);
   return m ? { owner: m[1], repo: m[2] } : null;
@@ -76,15 +77,16 @@ function parseRepo(v) {
 // Raw bytes of a repo file. Public repos use raw.githubusercontent.com, which does not count against the API limit.
 async function originalBytes(path) {
   const node = S.entries.get(path);
+  const cache = S.cache;
   if (!node?.sha) return null;
-  if (!S.cache.has(path)) {
+  if (!cache.has(path)) {
     const r = S.token
       ? await fetch(`${API}/repos/${S.owner}/${S.repo}/git/blobs/${node.sha}`, { headers: { Accept: 'application/vnd.github.raw+json', Authorization: 'Bearer ' + S.token } })
       : await fetch(`https://raw.githubusercontent.com/${S.owner}/${S.repo}/${S.branch}/${enc(path)}`);
     if (!r.ok) return null;
-    S.cache.set(path, await r.arrayBuffer());
+    cache.set(path, await r.arrayBuffer());
   }
-  return S.cache.get(path);
+  return cache.get(path);
 }
 
 function draftKey(path) {
@@ -102,7 +104,7 @@ async function bytes(path) {
 // The service worker asks for files here whenever the preview requests one.
 navigator.serviceWorker?.addEventListener('message', async (e) => {
   const port = e.ports[0];
-  if (!port) return;
+  if (!port || e.source!==navigator.serviceWorker.controller) return;
   try {
     const b = e.data.sid === S.sid ? await bytes(e.data.path) : null;
     const copy = b && b.slice(0);
@@ -111,22 +113,56 @@ navigator.serviceWorker?.addEventListener('message', async (e) => {
 });
 
 // ---------- Preview ----------
-function openPublished() {
-  clearInterval(readyTimer);
-  showingPublished = true;
-  changes.ready();
-  selectItem(null);
-  frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
-  frame.src = publishedUrl;
-  frame.hidden = false;
-  $('#empty').hidden = true;
-  statusDot();
+function stopPreview() {
+  preview.stop();
+  frame.inert=false;
 }
+function modeLabel() {
+  mode.disabled=!S.page || !connectedDocument;
+  const editing=select.checked;
+  mode.setAttribute('aria-pressed',String(!editing));
+  mode.querySelector('span').textContent=editing?'Preview':'Edit';
+  mode.title=editing?(scripts.checked?'Preview with scripts in isolation':'Preview without scripts'):'Return to editing';
+}
+function syncMode() {
+  stopPreview();
+  modeLabel();
+  const doc=frame.contentDocument;
+  if(!doc || doc!==connectedDocument) return;
+  const sheet=doc.querySelector('style[data-editpage-transient]');
+  if(!sheet) return;
+  sheet.disabled=!select.checked;
+  // Ordinary pages keep local navigation between drafts. Only opt into
+  // a separate scripting context on an explicit switch to Preview.
+  if(select.checked || !scripts.checked || !S.page) return;
+  try {
+    const source=sourceText();
+    if(!doc.querySelector('script,iframe,object,embed') &&
+       !/\son[a-z]+\s*=|javascript\s*:/i.test(source)) return;
+    preview.start(upgradeDraft(source),publicRoot,S.page);
+    frame.inert=true;
+  } catch(error) {
+    stopPreview();
+    say('Could not start the interactive preview. '+error.message,true);
+  }
+}
+function setEditing(editing) {
+  frame.contentDocument?.activeElement?.blur();
+  select.checked=editing;
+  selectItem(null);
+  syncMode();
+  hov.hidden=true;
+  redraw();
+}
+mode.onclick=()=>setEditing(!select.checked);
+select.onchange=()=>setEditing(select.checked);
+scripts.onchange=syncMode;
 
 async function open(path,hash='') {
+  stopPreview();
+  connectedDocument=null;
+  mode.disabled=true;
   try { await swReady; } catch (e) { return say(e.message, true); }
-  showingPublished = false;
-  frame.setAttribute('sandbox', 'allow-same-origin');
   selectItem(null);
   S.page = path; mark();
   await loadTheme(path);
@@ -145,6 +181,7 @@ async function open(path,hash='') {
 }
 
 function mark() {
+  modeLabel();
   changes.refresh();
   $('#export').disabled = !draft(S.page);
   $('#push').disabled = !draft(S.page);
@@ -240,8 +277,8 @@ $('#upgrade').onclick=()=>{
   try {
     const source=sourceText();
     storeDraft(upgradeDraft(source),source);
-    if(showingPublished) open(S.page);
-    else syncPreview();
+    syncPreview();
+    syncMode();
   } catch(error) {say(error.message,true);}
 };
 auto.onchange=()=>{
@@ -249,8 +286,8 @@ auto.onchange=()=>{
   try {
     const source=sourceText();
     storeDraft(setResponsive(source,auto.checked),source);
-    if(showingPublished) open(S.page);
-    else syncPreview();
+    syncPreview();
+    syncMode();
   } catch(error) {auto.checked=!auto.checked;say(error.message,true);}
 };
 function savePhone(updates) {
@@ -401,10 +438,9 @@ document.addEventListener('keydown',selectionKey);
 // Runs on every page load in the preview. The preview is same-origin, so the editor reads its DOM directly
 // and draws its outlines in its own overlay, leaving the site's own markup untouched.
 function connectPreview() {
-  if (showingPublished) return;
   let doc, base;
   try { doc = frame.contentDocument; base = new URL('__p/', document.baseURI).pathname; } catch { return; }
-  if (!doc?.body || connectedDocument === doc || !doc.URL.startsWith(new URL('__p/', document.baseURI).href)) return;
+  if (!doc?.body || connectedDocument === doc || !doc.URL.startsWith(new URL('__p/'+S.sid+'.0/', document.baseURI).href)) return;
   clearInterval(readyTimer);
   connectedDocument = doc;
   const movementStyles=doc.createElement('style');
@@ -498,6 +534,7 @@ function connectPreview() {
   },true);
   changes.ready();
   restoreSelection();
+  syncMode();
 }
 function follow(link) {
   try {
@@ -516,15 +553,6 @@ function follow(link) {
 }
 frame.addEventListener('load',connectPreview);
 new ResizeObserver(redraw).observe(frame);
-$('#select').addEventListener('change', () => {
-  selectItem(null);
-  const movementStyles=frame.contentDocument?.querySelector('style[data-editpage-transient]');
-  if(movementStyles)movementStyles.disabled=!$('#select').checked;
-  if (!showingPublished && canShowPublished()) return openPublished();
-  if (showingPublished && S.page) return open(S.page);
-  hov.hidden = true; redraw();
-});
-
 // ---------- UI ----------
 const createPage=$('#create-page');
 const newPage=$('#new-page');
@@ -593,21 +621,22 @@ function check() {
 async function pullSite(target={}) {
   const r = parseRepo($('#repo').value);
   if (!r) return say('Enter a repository like owner/repo or a GitHub link.', true);
-  S.token = $('#token').value.trim();
-  publishedUrl = r.published || null;
-  if (publishedUrl && !$('#select').checked && $('#scripts').checked) openPublished();
-  else say('Pulling site...');
+  const token = $('#token').value.trim();
+  setEditing(true);
+  say('Pulling site...');
   try {
-    const info = await gh(`/repos/${r.owner}/${r.repo}`);
-    if (!publishedUrl && info.has_pages && !info.private) {
-      const root = info.name.toLowerCase() === (r.owner + '.github.io').toLowerCase();
-      publishedUrl = 'https://' + r.owner + '.github.io/' + (root ? '' : encodeURIComponent(info.name) + '/');
-    }
+    const info = await gh(`/repos/${r.owner}/${r.repo}`,token);
+    const assets=info.has_pages && !info.private ? pagesRoot(r.owner,info.name) : null;
     const branch=target.branch||info.default_branch;
     let tr;
-    try {tr=await gh(`/repos/${r.owner}/${r.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`);}
+    try {tr=await gh(`/repos/${r.owner}/${r.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,token);}
     catch(error){if(error.status!==409)throw error;tr={tree:[]};}
-    Object.assign(S, r, { branch, tree: tr.tree.filter((n) => n.type === 'blob'), cache: new Map() });
+    stopPreview();
+    connectedDocument=null;
+    publicRoot=assets;
+    if(info.private) scripts.checked=false;
+    select.checked=true;
+    Object.assign(S, r, { token, sid: crypto.randomUUID(), branch, tree: tr.tree.filter((n) => n.type === 'blob'), cache: new Map() });
     restorePages(S,localStorage);
     renderTree(); check();
     const start = S.tree.find((n) => n.path === (target.path||'index.html')) || S.tree.find((n) => isHtml(n.path));
@@ -615,31 +644,22 @@ async function pullSite(target={}) {
     mark();
     if(!S.page){
       auto.disabled=true;$('#upgrade').hidden=true;
-      clearInterval(readyTimer);selectItem(null);showingPublished=false;
+      clearInterval(readyTimer);selectItem(null);stopPreview();
       frame.hidden=true;frame.removeAttribute('src');$('#empty').hidden=false;hov.hidden=pick.hidden=true;
       pageTheme=readTheme('',localStorage.getItem(repoThemeKey()));showTheme(pageTheme);
       return say('Choose New Page + in Pages, or create a starter page under Repository.');
     }
     await loadTheme(S.page);
-    if (publishedUrl && !$('#select').checked && $('#scripts').checked) {
-      if (S.tree.some(n=>isHtml(n.path) && draft(n.path))) await open(S.page);
-      else if (!showingPublished || frame.src !== publishedUrl) openPublished();
-    } else if (start) await open(start.path);
+    if (start) await open(start.path);
     else say('No HTML files found in this repository.', true);
   } catch (err) { say(err.message, true); }
 }
 $('#connect').onsubmit=e=>{e.preventDefault();pullSite();};
 
-function canShowPublished() {
-  return publishedUrl && !$('#select').checked && $('#scripts').checked && S.page==='index.html'
-    && !S.tree.some(n=>isHtml(n.path) && draft(n.path));
-}
-$('#scripts').addEventListener('change', () => canShowPublished() ? openPublished() : S.page && open(S.page));
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.seg button').forEach((o) => o.setAttribute('aria-pressed', o === b));
-  frame.style.setProperty('--w', b.dataset.w);
-  if(showingPublished && S.page && phoneMode() && !$('#upgrade').hidden) open(S.page);
-  else syncPreview();
+  $('#canvas').style.setProperty('--w', b.dataset.w);
+  syncPreview();
 }));
 
 // The compact rail keeps every section label available.
@@ -692,6 +712,7 @@ function capturePage(html=sourceText(),caret=textSelection(frame.contentDocument
   return {html,ids,button:lastButtons.get(pageKey()),index:selectedIndex,opened,positions,caret,scroll:doc?.defaultView.scrollY || 0};
 }
 function restorePage(snapshot) {
+  if(!select.checked) setEditing(true);
   const key=draftKey(S.page), original=S.cache.get(S.page);
   if(original && new TextDecoder().decode(original)===snapshot.html) localStorage.removeItem(key);
   else localStorage.setItem(key,snapshot.html);
@@ -735,7 +756,7 @@ const showTheme=themeControls(themeForm,values=>{
     pageTheme=values;
     localStorage.setItem(repoThemeKey(),JSON.stringify(values));
     const doc=frame.contentDocument;
-    if(!doc || showingPublished || requiresMigration(doc)) return open(S.page);
+    if(!doc || requiresMigration(doc)) return open(S.page);
     let sheet=doc.querySelector('style[data-editpage-theme]');
     if(!sheet) {
       sheet=doc.createElement('style');
@@ -745,6 +766,7 @@ const showTheme=themeControls(themeForm,values=>{
     sheet.textContent=themeCSS(values);
     restyleItems(doc,previous,values);
     syncPreview();
+    syncMode();
     redraw();
   } catch(error){say(error.message,true);}
 });
@@ -920,10 +942,7 @@ let dragType=null,dragSize=null;
 const dropLayer=$('#drop-layer');
 function stopPaletteDrag(){dragType=null;dragSize=null;dropLayer.hidden=true;showGuides(null);}
 $('#elements').parentElement.addEventListener('toggle',e=>{
-  if(e.target.open && S.page && !$('#select').checked) {
-    $('#select').checked=true;
-    $('#select').dispatchEvent(new Event('change'));
-  }
+  if(e.target.open && S.page && !select.checked) setEditing(true);
 });
 function additionOptions(kind,type,side) {
   const defaults={label:type==='toolbar'?'Home | About':additions[kind]};

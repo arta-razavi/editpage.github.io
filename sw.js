@@ -1,4 +1,4 @@
-// EditPage service worker: serves the pulled repo's files under /__p/<session>.<mode>/ exactly as GitHub Pages would.
+// Only the script-free editor uses the repository file proxy.
 const PREFIX = self.registration.scope + '__p/';
 const PREFIX_PATH = new URL(PREFIX).pathname;
 const MIME = {
@@ -38,14 +38,19 @@ async function ask(sid, path) {
 }
 
 async function serve(key, path) {
-  const [sid, mode] = key.split('.');
+  if (!/^[a-f0-9-]+\.0$/i.test(key)) return new Response('Not found', { status: 404 });
+  const sid = key.slice(0, -2);
   path = decodeURIComponent(path);
   if (!path || path.endsWith('/')) path += 'index.html';
   const buf = await ask(sid, path);
   if (!buf) return new Response('Not found: ' + path, { status: 404, headers: { 'Content-Type': 'text/plain' } });
   const ext = path.split('.').pop().toLowerCase();
-  const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' };
-  if (mode === '0' && (ext === 'html' || ext === 'htm')) headers['Content-Security-Policy'] = "script-src 'none'";
+  const headers = {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "script-src 'none'; object-src 'none'; worker-src 'none'; form-action 'none'",
+  };
   return new Response(buf, { headers });
 }
 

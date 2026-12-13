@@ -36,6 +36,10 @@ fieldset {margin:0;padding:6px 0;border:0}
 .history button:disabled {opacity:.34}
 .history svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9}
 .topbar:has(#properties:not(:empty)) .history {padding-right:9px;margin-right:10px;border-right:1px solid var(--line)}
+#mode {display:flex;align-items:center;gap:6px;flex:none;margin-left:auto;padding:7px 12px;color:var(--accent);border-radius:8px;font-size:14px;font-weight:500}
+#mode svg {width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#mode:hover:not(:disabled),#mode[aria-pressed=true] {background:#e8effb}
+#mode[aria-pressed=false] .pencil,#mode[aria-pressed=true] .eye {display:none}
 #properties:empty {display:none}
 #properties {
   display:flex;align-items:center;flex:1;min-width:0;gap:5px;height:100%;
@@ -69,7 +73,8 @@ fieldset {margin:0;padding:6px 0;border:0}
 #feedback {position:fixed;z-index:5;bottom:18px;left:50%;transform:translateX(-50%);max-width:90vw;color:white;border-radius:8px;background:#242936;box-shadow:0 3px 12px #0002;padding:10px 16px;font-size:14px}
 #feedback.bad {background:#9d3038}
 .canvas {position:relative;flex:1;min-height:0;background:#f2f4f7;overflow:hidden}
-#frame {width:var(--w,100%);max-width:100%;height:100%;display:block;margin:auto;border:0;background:#fff}
+#frame,#preview {width:var(--w,100%);max-width:100%;height:100%;display:block;margin:auto;border:0;background:#fff}
+#preview {position:absolute;inset:0;z-index:3}
 .empty {margin:clamp(40px,15vh,160px) auto;padding:0 24px;max-width:540px}
 .empty h1 {font-size:clamp(22px,3vw,32px);line-height:1.18;letter-spacing:-.035em}
 .empty p {color:var(--muted)}
