@@ -1,13 +1,13 @@
-import {pageHistory} from './history.js?v=history1';
-import {hitTest,roots} from './selection.js?v=history1';
-import {toolbar} from './toolbar.js?v=history1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=history1';
+import {pageHistory} from './history.js?v=styles1';
+import {hitTest,roots} from './selection.js?v=styles1';
+import {toolbar} from './toolbar.js?v=styles1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=styles1';
 import {starterFiles,pushStarter} from './starter.js';
-import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=history1';
-import {enableMovement, enableResize, dropAt} from './move.js?v=history1';
-import {component, labels, restyle, names, disclosureCSS} from './components.js?v=history1';
-import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout} from './layout.js?v=history1';
-import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=history1';
+import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=styles1';
+import {enableMovement, enableResize, dropAt} from './move.js?v=styles1';
+import {component, labels, restyle, names, disclosureCSS} from './components.js?v=styles1';
+import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout} from './layout.js?v=styles1';
+import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=styles1';
 
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -533,6 +533,10 @@ function sourceText() {
   if(!original) throw Error('Could not read this page. Pull the repository and try again.');
   return new TextDecoder().decode(original);
 }
+// Keep a reference by ID so undo, a resize, or a preset edit is reflected in
+// the next button without copying a live DOM node or storing stale settings.
+const lastButtons=new Map();
+const pageKey=()=>JSON.stringify([S.owner,S.repo,S.branch,S.page]);
 const changes=pageHistory({
   key:()=>S.page && draftKey(S.page),undo:$('#undo'),redo:$('#redo'),report:say,
   capture:capturePage,restore:restorePage
@@ -549,7 +553,7 @@ function capturePage(html=sourceText(),caret=textSelection(frame.contentDocument
       if(el.scrollLeft || el.scrollTop) positions.push([id,el.scrollLeft,el.scrollTop]);
     }
   }
-  return {html,ids,index:selectedIndex,opened,positions,caret,scroll:doc?.defaultView.scrollY || 0};
+  return {html,ids,button:lastButtons.get(pageKey()),index:selectedIndex,opened,positions,caret,scroll:doc?.defaultView.scrollY || 0};
 }
 function restorePage(snapshot) {
   const key=draftKey(S.page), original=S.cache.get(S.page);
@@ -563,6 +567,7 @@ function restorePage(snapshot) {
   const editing=frame.contentDocument?.activeElement;
   const resume=editing?.hasAttribute('data-ep-editor') &&
     editable(editing)?.dataset.editpageId===snapshot.ids[0];
+  lastButtons.set(pageKey(),snapshot.button);
   pendingSelection={...snapshot,caret:resume?snapshot.caret:null};
   open(S.page);
 }
@@ -640,6 +645,7 @@ function saveLayout(change,{typing=false,merge,caret}={}) {
     const source=sourceText();
     const result=updateLayout(source,change);
     storeDraft(writeTheme(result.source,pageTheme,true),source,{merge,caret});
+    if(change.type==='button' && result.id) lastButtons.set(pageKey(),result.id);
     $('#select').checked=true;
     const doc=frame.contentDocument,el=S.sel;
     // Keep the iframe, selection, scroll position and undo history while typing.
@@ -773,9 +779,15 @@ function additionOptions(kind,type,side) {
   if(type==='toggle') defaults.body='Contents';
   if(kind==='linkText') defaults.buttonMode=true;
   if(type==='image'||type==='window') Object.assign(defaults,{width:240,height:144});
-  if(!structural(type) && type!=='text') Object.assign(defaults,{radiusMode:'primary',radius:pageTheme.primary});
-  const options=styledOptions(pageTheme,type,defaults,choices(pageTheme,type,{}));
-  return options;
+  if(type==='button') {
+    const previous=findItem(frame.contentDocument,lastButtons.get(pageKey()));
+    if(previous?.dataset.editpageType==='button') {
+      const options=settings(previous);
+      const {bold,outline,width,height,href}=options;
+      Object.assign(defaults,{presets:choices(pageTheme,type,options),bold,outline,width,height,href});
+    }
+  }
+  return styledOptions(pageTheme,type,defaults,choices(pageTheme,type,defaults));
 }
 function measureAddition(kind) {
   const type=kind==='linkText'?'text':kind;

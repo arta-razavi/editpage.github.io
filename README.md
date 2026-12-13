@@ -8,7 +8,9 @@ A browser-based visual editor for GitHub Pages.
 2. Open **Pages** to edit an existing HTML file or choose **New Page +**. Enter a name or a path such as `docs/about.html`. New pages start blank with the current page style.
 3. In **Add**, choose **Header** or **Sidebar**. The header stays at the top. You can have one sidebar on each side. Use **Side** to choose a free edge.
 4. Select a region before adding a control, drag a control into it, or use **Region** in the toolbar. Click to add items in order, or drag to choose a position inside the region.
-5. Set **Primary margin** for the space inside each region and **Secondary margin** for the minimum gap between controls. The defaults are 24 px and 12 px.
+5. Set **Edge margin** for the space inside each region and **Element gap** for the minimum gap between controls. The defaults are 24 px and 12 px.
+
+When you add a button by clicking or dragging, it uses the settings of the last button you added or edited on that page in this session. Its font, colours, corners, outline, explicit dimensions and link carry over. Its label starts as **Button**. Use **Link to** to change the destination or choose **No link**.
 
 Only EditPage elements are selectable. Click the page background to clear the selection. **Delete** removes the selected item and moves the controls inside it to the main area. The key works normally while typing.
 
@@ -35,7 +37,8 @@ Click **Add** and choose a component to place it immediately. Double-click a wor
 The top toolbar follows the selection. Scroll sideways with the mouse wheel or trackpad to reach more controls. Menus open over the page.
 
 - **B** or **Ctrl+B** toggles bold for the selected element. Text boxes, links, buttons, toolbar items, headers, sidebars and toggle lists use the same base text component. Nested controls keep their own formatting.
-- In **Page Style**, define the Primary and Secondary fonts and the Primary, Secondary and Tertiary sizes and colours. Changing a preset updates the elements using it on the current page. Choose **Custom** in the toolbar to see the actual font or size, use a saved extra preset or set an individual value.
+- In **Page Style**, fonts, sizes, colours and corner radii each start with **Default**. Add and name presets as needed. They appear directly in the toolbar when you select an element. Changing a preset updates every element that uses it on this page. Removing it switches those elements back to **Default**.
+- Additional colours appear in the text, background and outline menus. Their default swatches use the default text colour, page background and default outline colour respectively. Older pages keep their saved styles as named presets.
 - Use the swatches to set text, background and outline colours. **No outline** hides the border. **Page default** follows **Show button outlines** for buttons, toggle lists and toolbars. The selection border belongs to the editor.
 - Double-click a toggle label to edit it. **Ctrl+click** opens or closes the list. Use **Description** to add text to an empty list or sidebar. Click a toolbar item to change its link or double-click its text to rename it. Use **+** and **−** to add or remove items.
 

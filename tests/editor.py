@@ -135,6 +135,18 @@ def run(page):
     def css(selector, key):
         return inside(selector).evaluate("(el,key)=>getComputedStyle(el)[key]", key)
 
+    def preset(kind, name, value):
+        panel("Page Style")
+        loc("#add-" + kind).click()
+        section = {"font": "#fonts", "size": "#sizes", "colour": "#swatches", "radius": "#radii"}[kind]
+        row = loc(section + " .preset").last
+        row.locator("input[type=text]").fill(name)
+        if kind == "font":
+            row.locator("select").select_option(label=value)
+        else:
+            row.locator("input").last.fill(str(value))
+        return row
+
     def swatch(name, label):
         field(name).click()
         props.locator(".palette-menu:popover-open").get_by_role("button", name=label, exact=True).click()
@@ -152,6 +164,9 @@ def run(page):
 
     pull()
     assert loc("#pages button").count() == 2
+    for group in ("fonts", "sizes", "radii", "swatches"):
+        rows = loc("#" + group + " .preset")
+        assert rows.count() == 1 and rows.locator("input[type=text]").input_value() == "Default"
     panel("Preview Settings")
     loc("#select").check()
     inside("#original h1").hover()
@@ -214,7 +229,7 @@ def run(page):
     drop("Toolbar", header, 180, 15)
     assert inside(header + " nav").count() == 1
     drop("Button", left, 5, 220)
-    assert inside(left + " button").count() == 1
+    assert inside(left + " a").count() == 2
     delete()
     inside(left + " a").dblclick()
     inside("[data-ep-editor]").wait_for()
@@ -225,7 +240,7 @@ def run(page):
     command(lambda: field("side").select_option("right"))
     assert inside(right + " a").count() == 1 and rect(right)["left"] == rect(main)["right"]
     add("Sidebar", "More")
-    add("Button", "Hello", "Main page")
+    add("Button", "Hello", "Main page", "No link")
     add("Button", "Second", "Main page")
     panel("Page Style")
     loc("#theme [name=margin]").fill("18")
@@ -318,8 +333,8 @@ def run(page):
     assert inside(left + " button").evaluate("el=>getComputedStyle(el).position") == "static"
     earlier = inside("[data-editpage-id=old-list] summary")
     earlier.click()
-    assert field("customSize").input_value() == "17"
-    assert field("font").locator("option:checked").inner_text() == "Secondary"
+    assert field("size").locator("option:checked").inner_text() == "17 px"
+    assert field("font").locator("option:checked").inner_text() == "Georgia"
     assert field("color").evaluate("el=>el.style.backgroundColor") == "rgb(35, 69, 103)"
     props.get_by_role("button", name="Edit description").click()
     type_text("Revised description")
@@ -327,7 +342,7 @@ def run(page):
     assert inside("[data-editpage-id=old-list] > div").inner_text() == "Revised description"
     assert earlier.evaluate("el=>getComputedStyle(el).fontWeight") == "400"
     assert earlier.evaluate("el=>getComputedStyle(el).fontSize") == "17px"
-    assert field("customSize").input_value() == "17"
+    assert field("size").locator("option:checked").inner_text() == "17 px"
     assert inside("style[data-editpage-theme]").text_content() == "body{background:#fff}"
     inside(left + " button").click()
     command(lambda: field("target").select_option(label="Main page"))
@@ -364,9 +379,17 @@ def run(page):
     assert loc("#status-text").inner_text() == "Editing"
     assert props.locator('input[name=label], button[type=submit], strong').count() == 0
     assert loc(".topbar #status").count() == 0
-    assert field("font").locator("option").all_text_contents() == ["Primary", "Secondary", "Custom"]
-    assert field("size").locator("option").all_text_contents() == ["Primary", "Secondary", "Tertiary", "Custom"]
-    assert field("customFont").is_hidden() and field("customSize").is_hidden()
+    assert field("font").locator("option").all_text_contents()[0] == "Default"
+    assert field("size").locator("option").all_text_contents()[0] == "Default"
+    assert field("radius").locator("option").all_text_contents() == ["Default"]
+    def named_row(section, name):
+        rows = loc("#"+section+" .preset")
+        return next(row for row in rows.all() if row.locator("input[type=text]").input_value()==name)
+    preset("colour", "Accent", "#345ba8")
+    preset("font", "Display", "Georgia")
+    preset("size", "Title", 24)
+    assert field("font").locator("option").last.inner_text() == "Display"
+    assert field("size").locator("option").last.inner_text() == "Title"
 
     def finish_motion():
         page.wait_for_function('''() => document.querySelector("#frame").contentDocument
@@ -399,14 +422,14 @@ def run(page):
     assert inside(desc).text_content() == "A & B\nC < D"
     assert inside(toggle + " a").inner_text() == "Contact"
     inside(button).click()
-    swatch("stroke", "Tertiary")
+    swatch("stroke", "Accent")
     assert css(button, "borderTopColor") == "rgb(52, 91, 168)"
     add("Text box", "Home", "Main page")
     field("link").select_option(label="index.html")
     assert inside(main + " a").get_attribute("href") == "index.html"
     field("link").select_option(label="No link")
     assert inside(main + " p").inner_text() == "Home"
-    swatch("bg", "Tertiary")
+    swatch("bg", "Accent")
     assert css(main + " p", "backgroundColor") == "rgb(52, 91, 168)"
     swatch("bg", "Transparent")
     assert css(main + " p", "backgroundColor") == "rgba(0, 0, 0, 0)"
@@ -426,10 +449,11 @@ def run(page):
     page.set_viewport_size({"width": 860, "height": 720})
     top = loc("#frame").bounding_box()["y"]
     assert top == 62
-    field("font").select_option("custom")
-    field("customFont").select_option(label="Verdana")
-    field("size").select_option("custom")
-    field("customSize").fill("21")
+    preset("font", "Navigation", "Verdana")
+    preset("size", "Medium", 21)
+    preset("colour", "Ink", "#114477")
+    field("font").select_option(label="Navigation")
+    field("size").select_option(label="Medium")
     assert props.evaluate("el => el.scrollWidth > el.clientWidth && el.scrollHeight <= el.clientHeight")
     props.evaluate("el=>el.scrollLeft=0")
     props.dispatch_event("wheel", {"deltaY": 78})
@@ -439,27 +463,27 @@ def run(page):
     assert menu.bounding_box()["y"] >= top - 4
     assert loc("#frame").bounding_box()["y"] == top
     shot("palette")
-    field("colorCustom").fill("#114477")
+    menu.get_by_role("button", name="Ink").click()
     page.keyboard.press("Escape")
     assert css(about, "fontSize") == "21px" and css(about, "fontFamily").startswith("Verdana")
     assert css(about, "color") == "rgb(17, 68, 119)"
     page.set_viewport_size({"width": 1440, "height": 920})
     panel("Page Style")
     loc("#theme [name=outlines]").uncheck()
-    assert css(about, "borderTopWidth") == "0px"
+    assert css(about, "borderTopWidth") == "1px"  # inherited explicit outline
     assert css(button, "borderTopWidth") == "1px"
     for selector in [button, main + " p", toggle + " summary"]:
         inside(selector).click()
-        field("font").select_option(label="Secondary")
-        field("size").select_option(label="Tertiary")
-        swatch("color", "Tertiary")
+        field("font").select_option(label="Display")
+        field("size").select_option(label="Title")
+        swatch("color", "Accent")
         field("bold").click()
         assert css(selector, "fontFamily").startswith("Georgia")
         assert css(selector, "fontSize") == "24px"
         assert css(selector, "fontWeight") == "700"
-    loc("#sizes [aria-label='Tertiary size']").fill("22")
-    loc("#swatches [aria-label='Tertiary colour']").fill("#437256")
-    loc("#fonts [aria-label='Secondary font']").select_option(label="Arial")
+    named_row("sizes", "Title").locator("input[type=number]").fill("22")
+    named_row("swatches", "Accent").locator("input[type=color]").fill("#437256")
+    named_row("fonts", "Display").locator("select").select_option(label="Arial")
     shot("presets")
     go("index.html")
     go("design.html")
@@ -512,10 +536,9 @@ def run(page):
     type_text("Sidebar contents")
     panel("Page Style")
     loc("#add-font").click()
-    loc("#fonts .preset").last.locator("input").fill("Display")
+    loc("#fonts .preset").last.locator("input").fill("Sidebar")
     loc("#fonts .preset").last.locator("select").select_option(label="Georgia")
-    field("font").select_option("custom")
-    field("fontPreset").select_option(label="Display")
+    field("font").select_option(label="Sidebar")
     assert css(left + " strong", "fontFamily").startswith("Georgia")
     loc("#fonts .preset").last.locator("select").select_option(label="Verdana")
     assert css(left + " strong", "fontFamily").startswith("Verdana")
@@ -842,9 +865,11 @@ def run(page):
     command(redo.click)
     assert margin.input_value() == "34" and rect(text_box)["left"] == 34
 
-    field("font").select_option(label="Secondary")
+    preset("font", "Heading font", "Verdana")
+    field("font").focus()
+    field("font").select_option(label="Heading font")
     command(lambda: page.keyboard.press("Control+z"))
-    assert field("font").locator("option:checked").inner_text() == "Primary"
+    assert field("font").locator("option:checked").inner_text() == "Default"
 
     # Labels inside a button or link support the same mouse text selection.
     for kind in ("Button", "Clickable text"):
@@ -859,12 +884,85 @@ def run(page):
         sweep((r["left"]+2,r["top"]+10), (r["left"]+r["width"]*.4,r["top"]+10), typing=True)
         assert "Sample".startswith(page.evaluate(selection)) and page.evaluate(selection)
         page.keyboard.press("Escape")
+    # New drag reuses the latest edited button even when another item is selected.
+    panel("Pages")
+    loc("#new-page").click()
+    loc('#create-page [name=path]').fill("Buttons")
+    command(loc("#create-page button").first.click)
+    add("Button", "Original", link="index.html")
+    preset("font", "Label", "Verdana")
+    preset("size", "Large", 19)
+    preset("colour", "Berry", "#8811aa")
+    preset("colour", "Mist", "#f6f6ff")
+    preset("radius", "Rounded", 16)
+    for key, name in [("font","Label"),("size","Large"),("radius","Rounded")]:
+        field(key).select_option(label=name)
+    field("bold").click()
+    swatch("color", "Berry")
+    swatch("bg", "Mist")
+    swatch("stroke", "No outline")
+    shot("button-presets")
+    resize("se", 75, 25)
+    add("Text box", "Unrelated")
+    drop("Button", main, 450, 260)
+    assert inside("[data-ep-editor]").inner_text() == "Button"
+    type_text("Copy")
+    before, after = item("Original"), item("Copy")
+    assert inside(after).get_attribute("href") == "index.html"
+    assert rect(before)["left"] != rect(after)["left"]
+    for prop in ("fontFamily", "fontWeight", "fontSize", "color", "backgroundColor", "borderRadius",
+                 "borderTopWidth", "width", "height"):
+        assert css(before, prop) == css(after, prop), prop
+    assert css(after, "borderRadius") == "16px" and css(after, "fontSize") == "19px"
+    assert css(after, "borderTopWidth") == "0px" and css(after, "fontWeight") == "700"
+    panel("Page Style")
+    row = loc("#sizes .preset").last
+    row.locator("input[type=text]").fill("Navigation size")
+    row.locator("input[type=number]").fill("20")
+    assert field("size").locator("option:checked").inner_text() == "Navigation size"
+    assert css(before, "fontSize") == css(after, "fontSize") == "20px"
+    loc("#radii .preset").last.locator("input[type=number]").fill("12")
+    assert css(before,"borderRadius") == css(after,"borderRadius") == "12px"
+    row.locator("button").click()
+    assert field("size").locator("option:checked").inner_text() == "Default"
+    assert css(before,"fontSize") == css(after,"fontSize") == "15px"
+    command(loc("#undo").click)
+    assert css(before,"fontSize") == css(after,"fontSize") == "20px"
+    go("index.html")
+    go("Buttons.html")
+    inside(after).click()
+    assert field("size").locator("option:checked").inner_text() == "Navigation size"
+    assert css(after, "borderRadius") == "12px"
+    assert css(before, "color") == css(after, "color") == "rgb(136, 17, 170)"
+    migrated = page.evaluate("""async () => {
+        const {readTheme,choices,styledOptions}=await import('./js/theme.js');
+        const old={
+          fonts:[{id:'page',value:'Arial, sans-serif'}, {id:'secondary',value:'Georgia, serif'},
+                 {id:'saved-font',name:'Brand',value:'Tahoma, sans-serif'}],
+          sizes:[{id:'body',value:16},{id:'small',value:13},{id:'heading',value:24},
+                 {id:'saved-size',name:'Banner',value:27}],
+          colors:[{id:'text',value:'#202433'},{id:'surface',value:'#ffffff'},{id:'accent',value:'#345ba8'}],
+          primary:9,secondary:3
+        };
+        const button={size:27,font:'Tahoma, sans-serif',stroke:'#aaccff',bg:'#ffffff',
+          presets:{font:'saved-font',size:'saved-size',bg:'surface',stroke:'custom'},radiusMode:'secondary'};
+        const html=`<style data-editpage-theme="${encodeURIComponent(JSON.stringify(old))}"></style>
+          <button data-editpage-id="example" data-editpage-type="button"
+             data-editpage-options='${JSON.stringify(button)}'>Example</button>`;
+        const theme=readTheme(html);
+        return {theme,button:styledOptions(theme,'button',button,choices(theme,'button',button))};
+    }""")
+    assert [p["name"] for p in migrated["theme"]["fonts"]] == ["Default", "Brand"]
+    assert [p["name"] for p in migrated["theme"]["sizes"]] == ["Default", "Banner"]
+    assert migrated["button"]["radius"] == 3 and migrated["button"]["stroke"] == "#aaccff"
+    assert migrated["button"]["font"] == "Tahoma, sans-serif" and migrated["button"]["size"] == 27
     assert not errors, errors
     print(
         "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
         "inline editing, Shift+Enter, Ctrl+click, shared bold, scrolling toolbar, presets, outlines, toggles, "
         "sidebar positions, snap guides, resize handles, exported layout, text border selection, "
-        "marquee selection, group moves, cancellation, group deletion, double-click editing, text selection, per-page undo/redo"
+        "marquee selection, group moves, cancellation, group deletion, double-click editing, text selection, per-page undo/redo, "
+        "preset creation, renaming, removal, inherited button settings and dimensions"
     )
 
 

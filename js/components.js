@@ -70,6 +70,7 @@ export function restyle(el,type,o) {
     if(heading) heading.style.fontWeight=style.fontWeight;
   }
   if(type!=='text' || o.filled) el.style.backgroundColor=o.bg;
+  if(o.radius!=null) el.style.borderRadius=o.radius+'px';
   if(type==='header'||type==='sidebar') Object.assign(el.style,edge(type,o));
   if(['button','toggle','toolbar'].includes(type)) Object.assign(el.style,buttonStyle(o));
   if(type==='window'||type==='image') el.style.border=buttonStyle(o).border;
@@ -90,7 +91,7 @@ export function component(type, options = {}) {
   const o = {label:names[type],size:15,font,color:'#202433',bg:'#ffffff',...options};
   o.bold=isBold(type,o);
   const text = textStyle(o);
-  const box = {...text,backgroundColor:o.bg,...buttonStyle(o),borderRadius:o.radiusMode?'var(--ep-'+(o.radiusMode==='secondary'?'secondary':'primary')+', '+(Number(o.radius)||0)+'px)':'6px'};
+  const box = {...text,backgroundColor:o.bg,...buttonStyle(o),borderRadius:(o.radius ?? 6)+'px'};
   let el;
   if (type === 'button' || (type === 'text' && o.buttonMode)) {
     el = node(o.href ? 'a' : 'button',type==='text' ? {...text,background:o.filled?o.bg:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,display:'inline-block',textDecoration:'none',cursor:'pointer'});

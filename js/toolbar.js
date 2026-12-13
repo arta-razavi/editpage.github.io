@@ -1,9 +1,9 @@
-import {defaultOutline, choices, families, groups, roles, roleCount, styledOptions} from './theme.js?v=history1';
-import {container, editable, parentId, structural} from './layout.js?v=history1';
-import {names, isBold} from './components.js?v=history1';
-import {isHtml, pageLink} from './pages.js?v=history1';
+import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=styles1';
+import {container, editable, parentId, structural} from './layout.js?v=styles1';
+import {names, isBold} from './components.js?v=styles1';
+import {isHtml, pageLink} from './pages.js?v=styles1';
 
-const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline'};
+const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline',radius:'Corners'};
 const pair=(value,label)=>[value,label];
 function group(bar, title) {
   const holder=document.createElement('div');
@@ -33,8 +33,7 @@ function input(holder,name,title,type,value) {
   return el;
 }
 
-// Build controls only for the selected element. Changing a preset leaves its
-// value in Page Style. Custom uses a literal value on this element alone.
+// The toolbar and Page Style use the same ordered list of named presets.
 export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,editList}) {
   const type=el.dataset.editpageType;
   const doc=el.ownerDocument;
@@ -48,7 +47,6 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
 
   function save() {
     const result=styledOptions(theme,type,fields,ids);
-    if(result.radiusMode) result.radius=theme[result.radiusMode];
     change(result,target);
   }
   function menu(name,label,options,value,onChange) {
@@ -71,55 +69,15 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     field.oninput=()=>{if(field.validity.valid){fields[name]=field.value;save();}};
     field.onblur=()=>{field.value=fields[name];};
   }
-  function typography(key) {
-    const list=theme[groups[key]], count=roleCount(groups[key]);
-    const main=list.slice(0,count);
-    const holder=group(bar,captions[key]);
-    const mode=select(holder,key,captions[key],[...main.map((p,i)=>pair(p.id,roles[i])),pair('custom','Custom')],
-      main.some(p=>p.id===ids[key]) ? ids[key] : 'custom');
-    const value=key==='font'?
-      select(holder,'customFont','Custom font',families.map(f=>pair(f,f.split(',')[0])),fields.font):
-      input(holder,'customSize','Custom size','number',fields.size);
-    if(key==='font') {
-      for(const option of value.options) option.style.fontFamily=option.value;
-    } else {
-      value.min=1;value.max=256;value.required=true;
-    }
-    // Extra named or imported presets remain accessible under Custom.
-    const extra=list.slice(count);
-    const saved=extra.length && select(holder,key+'Preset','Saved '+captions[key].toLowerCase(),
-      [pair('custom','Custom value'),...extra.map(p=>pair(p.id,p.name))],ids[key]);
-    function sync() {
-      value.hidden=mode.value!=='custom';
-      if(saved) {
-        saved.hidden=value.hidden;
-        saved.value=ids[key];
-      }
-      if(key==='font') value.style.fontFamily=value.value;
-    }
-    if(saved) saved.onchange=()=>{
-      ids[key]=saved.value;
-      const item=extra.find(p=>p.id===saved.value);
-      if(item) value.value=item.value;
-      fields[key]=value.value;
-      sync();save();
-    };
-    mode.onchange=()=>{
-      ids[key]=mode.value;
-      if(mode.value!=='custom') value.value=list.find(p=>p.id===mode.value).value;
-      fields[key]=value.value;
-      sync();save();
-      if(!value.hidden) value.scrollIntoView({block:'nearest',inline:'nearest'});
-    };
-    value.oninput=()=>{
-      if(!value.validity.valid) return;
-      ids[key]='custom';fields[key]=value.value;
-      sync(); save();
-    };
-    value.onblur=()=>{if(!value.validity.valid) value.value=fields[key];};
-    sync();
+  function presetMenu(key) {
+    const list=presets(theme,key);
+    menu(key,captions[key],list.map(p=>pair(p.id,p.name)),ids[key],id=>{
+      ids[key]=id;
+      save();
+    });
   }
   function colour(key) {
+    const list=presets(theme,key);
     const title=captions[key], stroke=key==='stroke';
     const holder=group(bar,title);
     holder.classList.add('palette');
@@ -136,7 +94,7 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     const fill=key==='bg' && type==='text';
     let enabled=fill ? !!fields.filled : !stroke || fields.outlined!==false;
     function paint() {
-      const picked=theme.colors.find(p=>p.id===ids[key]);
+      const picked=list.find(p=>p.id===ids[key]);
       trigger.style.backgroundColor=picked?.value || fields[key] || '#d5d9e2';
       trigger.classList.toggle('no-colour',!enabled);
       for(const chip of popup.querySelectorAll('[data-colour]')) {
@@ -159,19 +117,16 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     const grid=document.createElement('div');
     grid.className='swatch-grid';
     popup.append(grid);
-    theme.colors.forEach((p,i)=>{
+    list.forEach(p=>{
       const chip=document.createElement('button');
       chip.type='button'; chip.className='chip';
       chip.style.backgroundColor=p.value;
       chip.dataset.colour=p.id;
-      chip.title=roles[i] || p.name;
+      chip.title=p.name;
       chip.setAttribute('aria-label',chip.title);
       chip.onclick=()=>{choose(p.id,p.value);popup.hidePopover();};
       grid.append(chip);
     });
-    const custom=input(grid,key+'Custom','Custom '+title.toLowerCase(),'color',fields[key] || '#d5d9e2');
-    custom.title='Custom';
-    custom.oninput=()=>choose('custom',custom.value);
     if(fill) action(popup,'Transparent','Transparent',()=>{
       fields.filled=false;enabled=false;paint();save();popup.hidePopover();
     });
@@ -183,7 +138,7 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
         button.onclick=()=>{
           fields.outline=mode;
           enabled=mode!=='hide' && defaultOutline(type,theme);
-          if(mode==='default'){ids.stroke='custom';fields.stroke='#d5d9e2';}
+          if(mode==='default'){ids.stroke=list[0].id;fields.stroke=list[0].value;}
           paint();save();popup.hidePopover();
         };
         popup.append(button);
@@ -211,7 +166,7 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     if(targets.length>1) menu('target','Region',targets,target,value=>{target=value;save();});
   }
   if(ids.font) {
-    typography('font');typography('size');
+    presetMenu('font');presetMenu('size');
     const bold=action(group(bar,'Bold'),'Bold','B',()=>{
       fields.bold=!isBold(type,fields);
       bold.setAttribute('aria-pressed',String(fields.bold));
@@ -222,10 +177,7 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     bold.onmousedown=e=>e.preventDefault();
   }
   for(const key of ['color','bg','stroke']) if(ids[key]) colour(key);
-  if(ids.stroke && !structural(type)) {
-    menu('radiusMode','Corners',[pair('primary','Primary'),pair('secondary','Secondary')],fields.radiusMode||'primary',
-      value=>{fields.radiusMode=value;save();});
-  }
+  if(ids.radius) presetMenu('radius');
   if(type==='window' || type==='image') {
     dimension('width','Width');dimension('height','Height');
   }

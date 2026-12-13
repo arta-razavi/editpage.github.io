@@ -1,6 +1,6 @@
-import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=history1';
-import {editable, container, structural} from './layout.js?v=history1';
-import {snapRect} from './snap.js?v=history1';
+import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=styles1';
+import {editable, container, structural} from './layout.js?v=styles1';
+import {snapRect} from './snap.js?v=styles1';
 
 const id=el=>el?.dataset.editpageId;
 const rect=el=>{

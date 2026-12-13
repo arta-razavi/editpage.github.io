@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <link rel="stylesheet" href="css/style.css?v=history1">
+  <link rel="stylesheet" href="css/style.css?v=styles1">
 </head>
 <body>
   <aside id="left" aria-label="Workspace sidebar">
@@ -43,13 +43,15 @@
             <div id="swatches"></div><button id="add-colour" type="button">+ Add colour</button>
           </fieldset>
           <label class="page-background">Page background<input type="color" name="background"></label>
+          <label class="page-background">Default outline<input type="color" name="outlineColor"></label>
           <label class="check"><input name="outlines" type="checkbox"> Show button outlines</label>
+          <fieldset><legend>Corner radius (px)</legend>
+            <div id="radii"></div><button id="add-radius" type="button">+ Add radius</button>
+          </fieldset>
           <div class="style-pair">
-            <label>Primary radius (px)<input name="primary" type="number" min="0" max="999" required></label>
-            <label>Secondary radius (px)<input name="secondary" type="number" min="0" max="999" required></label>
+            <label>Edge margin (px)<input name="margin" type="number" min="0" max="999" required></label>
+            <label>Element gap (px)<input name="gap" type="number" min="0" max="999" required></label>
           </div>
-          <label>Primary margin (px)<input name="margin" type="number" min="0" max="999" required><small>Inside page, header and sidebar edges</small></label>
-          <label>Secondary margin (px)<input name="gap" type="number" min="0" max="999" required><small>Minimum space between elements</small></label>
         </form>
       </div></details>
       <details id="pages-panel"><summary>Pages</summary><div>
@@ -93,6 +95,6 @@
       <div id="drop-layer" hidden></div>
     </div>
   </main>
-  <script type="module" src="js/main.js?v=history1"></script>
+  <script type="module" src="js/main.js?v=styles1"></script>
 </body>
 </html>
