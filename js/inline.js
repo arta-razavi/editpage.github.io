@@ -1,4 +1,4 @@
-import {labels, linkedText} from './components.js?v=mobile1';
+import {labels, linkedText} from './components.js?v=insert1';
 
 export const editingCSS=`
 [data-editpage-id] {touch-action:none;user-select:none;cursor:pointer}

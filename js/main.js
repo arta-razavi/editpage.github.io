@@ -1,14 +1,14 @@
-import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=mobile1';
-import {pageHistory} from './history.js?v=mobile1';
-import {hitTest,roots} from './selection.js?v=mobile1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=mobile1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=mobile1';
+import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=insert1';
+import {pageHistory} from './history.js?v=insert1';
+import {hitTest,roots} from './selection.js?v=insert1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=insert1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=insert1';
 import {starterFiles,pushStarter} from './starter.js';
-import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=mobile1';
-import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=mobile1';
-import {component, labels, restyle, names, disclosureCSS} from './components.js?v=mobile1';
-import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=mobile1';
-import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=mobile1';
+import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=insert1';
+import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=insert1';
+import {component, labels, restyle, names, disclosureCSS} from './components.js?v=insert1';
+import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=insert1';
+import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -153,7 +153,30 @@ function mark() {
 }
 
 const guides=$('#guides');
+// Never feed a visual shift back into the next pointer hit test. Transient
+// styles disappear on cancellation, leave, drop or a change of destination.
+let insertionPreview;
+function clearPreview() {
+  insertionPreview?.remove();
+  insertionPreview=null;
+}
+function previewInsertion(shifts) {
+  const doc=frame.contentDocument;
+  insertionPreview=doc.createElement('style');
+  insertionPreview.dataset.epInsertion='';
+  insertionPreview.textContent=shifts.map(({from,to})=>{
+    const selector='[data-editpage-id="'+CSS.escape(from.id)+'"]';
+    const dx=to.left-from.left,dy=to.top-from.top;
+    const shift='translate('+dx+'px,'+dy+'px) scaleX('+to.width/from.width+')';
+    let rule=selector+'{transform-origin:0 0!important;transform:'+shift+'!important}';
+    // The grid already anchors the two halves of a balanced row.
+    if(to.resize) rule+='html [data-editpage-layout] '+selector+'[data-ep-pair]{width:'+to.width+'px!important;transform:none!important}';
+    return rule;
+  }).join('\n');
+  doc.head.append(insertionPreview);
+}
 function showGuides(drop,resizing=false) {
+  clearPreview();
   guides.replaceChildren();
   guides.hidden=!drop;
   pick.classList.toggle('adjusting',!!drop);
@@ -170,7 +193,10 @@ function showGuides(drop,resizing=false) {
     guides.append(div);
     return div;
   }
-  for(const r of drop.ghosts || [drop.guide]) draw('ghost',r.left,r.top,r.width,r.height);
+  if(drop.shifts?.length) previewInsertion(drop.shifts);
+  for(const r of drop.ghosts || [drop.guide]) {
+    draw(drop.shifts?'ghost inserting':'ghost',r.left,r.top,r.width,r.height);
+  }
   for(const {axis,coordinate,from,to,spacing,margin} of drop.lines) {
     if(to<=from) continue;
     const vertical=axis==='left';
@@ -411,6 +437,7 @@ function connectPreview() {
   doc.addEventListener('mouseleave', () => { hov.hidden = true; });
   doc.addEventListener('scroll', redraw, true);
   enableMovement(doc,{
+    clearPreview,
     enabled:()=>$('#select').checked,
     selected:()=>S.items,select:selectMany,marquee:showSelection,redraw,guide:showGuides,
     phoneDrop:(items,y)=>phoneMode() ? mobileDrop(items,y) || false : undefined,
@@ -956,6 +983,7 @@ for(const [type,label] of Object.entries(additions)){
   $('#elements').append(button);
 }
 function paletteDrop(e) {
+  clearPreview();
   const rect=frame.getBoundingClientRect(),doc=frame.contentDocument;
   const x=e.clientX-rect.left,y=e.clientY-rect.top;
   if(!dragType || !doc || x<0 || x>=rect.width || y<0 || y>=rect.height) return null;

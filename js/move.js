@@ -1,17 +1,29 @@
-import {insertion,mobilePeers} from './mobile.js?v=mobile1';
-import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=mobile1';
-import {editable, container, structural} from './layout.js?v=mobile1';
-import {snapRect} from './snap.js?v=mobile1';
+import {findSeams,insertBetween} from './insert.js?v=insert1';
+import {insertion,mobilePeers} from './mobile.js?v=insert1';
+import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=insert1';
+import {editable, container, structural} from './layout.js?v=insert1';
+import {snapRect} from './snap.js?v=insert1';
 
 const id=el=>el?.dataset.editpageId;
 const rect=el=>{
   const {left,top,width,height}=el.getBoundingClientRect();
   return {left,top,width,height};
 };
-function targetAt(doc,x,y,moving) {
+function targetAt(doc,x,y,moving,size) {
   for(const hit of doc.elementsFromPoint(x,y)) {
     if(moving.some(el=>el?.contains(hit))) continue;
     const el=editable(hit);
+    // Even with a zero gap, the shared edge between two windows should
+    // accept an insertion. Keep their interiors available for nesting.
+    if(size && container(el) && !structural(el.dataset.editpageType)) {
+      const r=el.getBoundingClientRect();
+      if(Math.min(x-r.left,r.right-x,y-r.top,r.bottom-y)<=6) {
+        const parent=editable(el.parentElement);
+        const peers=neighbours(region(doc,parent),parent,moving);
+        const seams=findSeams(peers,{left:x,top:y},size,pageGap(doc));
+        if(seams.some(s=>s.first.id===id(el) || s.second.id===id(el))) return parent;
+      }
+    }
     return container(el)?el:editable(el?.parentElement);
   }
   return null;
@@ -51,7 +63,15 @@ const local=(r,box)=>({...r,left:Math.max(0,r.left-box.left),top:Math.max(0,r.to
 function neighbours(area,host,ignored) {
   const siblings=elements(area,host).filter(el=>!ignored.includes(el));
   const plain=siblings.filter(el=>!id(el));
-  return siblings.map(el=>({...rect(el),id:id(el),index:plain.indexOf(el)})).filter(p=>p.width && p.height);
+  return siblings.map(el=>{
+    const r=rect(el);
+    // Auto-sized text and labels keep their natural width. Only a panel or
+    // a deliberately sized control can donate width in an otherwise full row.
+    if(id(el) && (el.style.width || el.hasAttribute('data-ep-pair'))) {
+      r.minWidth=Math.min(r.width,el.matches('button,a,nav,details')?88:64);
+    }
+    return {...r,id:id(el),index:plain.indexOf(el)};
+  }).filter(p=>p.width && p.height);
 }
 function growRegion(host,box,want,edge) {
   const type=host?.dataset.editpageType;
@@ -82,17 +102,27 @@ export function phoneAddition(doc,x,y) {
 // Use the actual content box, including padding, scroll position and borders.
 // Reference lines may cross regions. Only siblings constrain the drop.
 export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}={}) {
-  const host=edge ? editable(moving.parentElement) : targetAt(doc,x,y,[moving]);
+  size=size || rect(moving);
+  const host=edge ? editable(moving.parentElement) : targetAt(doc,x,y,[moving],!free && size);
   const area=region(doc,host);
   const gap=pageGap(doc);
   const box=bounds(doc,area,gap);
-  size=size || rect(moving);
   const want=edge ? resizeRect(start,edge,dx,dy) :
     {left:x-dx,top:y-dy,width:size.width,height:size.height};
   const type=host?.dataset.editpageType;
   growRegion(host,box,want,edge);
   if(box.width<=0 || box.height<=0) return null;
   const entries=neighbours(area,host,[moving]);
+  if(!edge && !free && entries.length>=2) {
+    const insert=insertBetween({entries,box,want,x,y,gap});
+    if(insert && moving && editable(moving.parentElement)===host) {
+      insert.shifts.push({from:{...rect(moving),id:id(moving)},to:insert.rect});
+    }
+    if(insert) return {
+      target:id(host)||'',guide:insert.rect,lines:insert.lines,shifts:insert.shifts,
+      point:{available:box.width,entries:insert.entries.map(r=>local(r,box)),rect:local(insert.rect,box),gap}
+    };
+  }
   const peers=[...entries];
   for(const el of doc.querySelectorAll('[data-editpage-id]')) {
     if(structural(el.dataset.editpageType) || moving?.contains(el) || el.contains(moving) ||
@@ -125,12 +155,12 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}=
 function groupDrop(doc,items,drag,e) {
   const parts=items.map(el=>({el,...rect(el),parent:editable(el.parentElement)}));
   const shared=parts.every(p=>p.parent===parts[0].parent);
-  const host=shared ? targetAt(doc,e.clientX,e.clientY,items) : null;
   const gap=pageGap(doc);
   const scenes=new Map();
   const left=Math.min(...parts.map(p=>p.left)),top=Math.min(...parts.map(p=>p.top));
   const width=Math.max(...parts.map(p=>p.left+p.width))-left;
   const height=Math.max(...parts.map(p=>p.top+p.height))-top;
+  const host=shared ? targetAt(doc,e.clientX,e.clientY,items,!e.shiftKey && {width,height}) : null;
   let xMin=-Infinity,yMin=-Infinity,xMax=Infinity,yMax=Infinity;
   for(const p of parts) {
     const parent=shared?host:p.parent;
@@ -155,17 +185,22 @@ function groupDrop(doc,items,drag,e) {
   if(scenes.size===1) box.outer=scenes.values().next().value.box.outer;
   const want={left:left+e.clientX-drag.x,top:top+e.clientY-drag.y,width,height};
   const peers=[...scenes.values()].flatMap(s=>s.entries);
-  const solution=snapRect({want,box,peers,parts,free:e.shiftKey,gap});
+  const insert=shared && !e.shiftKey && peers.length>=2 &&
+    insertBetween({entries:peers,box,want,x:e.clientX,y:e.clientY,gap});
+  const solution=insert || snapRect({want,box,peers,parts,free:e.shiftKey,gap});
   if(!solution) return null;
   const placed=p=>({id:id(p.el),left:solution.rect.left+p.left,top:solution.rect.top+p.top,width:p.width,height:p.height});
+  if(insert && host===parts[0].parent) {
+    for(const p of parts) insert.shifts.push({from:{...rect(p.el),id:id(p.el)},to:placed(p)});
+  }
   const plans=[...scenes.values()].map(s=>({
-    target:s.target,gap,available:s.box.width,entries:s.entries.map(r=>local(r,s.box)),
+    target:s.target,gap,available:s.box.width,entries:(solution.entries || s.entries).map(r=>local(r,s.box)),
     placements:s.parts.map(p=>local(placed(p),s.box))
   }));
-  return {plans,guide:solution.rect,ghosts:parts.map(placed),lines:solution.lines};
+  return {plans,guide:solution.rect,ghosts:parts.map(placed),lines:solution.lines,shifts:solution.shifts};
 }
 
-export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,redraw,phoneDrop}) {
+export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,redraw,phoneDrop,clearPreview}) {
   let drag,suppressClick=false;
   doc.addEventListener('pointerdown',e=>{
     suppressClick=false;
@@ -208,6 +243,7 @@ export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,r
       drag.hits=enclosed(doc,box,drag.add);
       marquee(drag.hits,box);
     } else {
+      clearPreview();
       drag.drop=phoneDrop?.(drag.items,e.clientY) ?? (drag.items.length>1 ? groupDrop(doc,drag.items,drag,e) :
         dropAt(doc,e.clientX,e.clientY,{moving:drag.el,dx:drag.dx,dy:drag.dy,free:e.shiftKey}));
       guide(drag.drop);

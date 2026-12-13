@@ -1122,6 +1122,149 @@ def run(page):
     updated = Path(download.value.path()).read_text()
     assert ORIGINAL in updated and "--ep-phone-size" in updated
     assert updated.count('name="viewport"')==1
+
+    # Drop between two controls on the same row. Extra neighbours shift
+    # only as far as necessary, in the same undo step as the new control.
+    def new_layout(name):
+        panel("Pages")
+        loc("#new-page").click()
+        loc('#create-page [name=path]').fill(name)
+        command(loc("#create-page button").first.click)
+
+    def seam(a,b):
+        return ((rect(a)["right"]+rect(b)["left"])/2,rect(a)["top"]+12)
+
+    def check_row(*selectors):
+        entries=[rect(s) for s in selectors]
+        for a,b in zip(entries,entries[1:]):
+            assert abs(a["top"]-b["top"])<.1 and abs(b["left"]-a["right"]-12)<.1, (a,b)
+
+    new_layout("Inserts")
+    panel("Page Style")
+    loc("#theme [name=margin]").fill("24")
+    loc("#theme [name=gap]").fill("12")
+    add("Button", "Alpha")
+    add("Button", "Beta")
+    add("Button", "Gamma")
+    a,b,c=map(item,["Alpha","Beta","Gamma"])
+    original=[rect(s) for s in (a,b,c)]
+    x,y=seam(a,b)
+    drop("Button",main,x,y)
+    page.keyboard.press("Escape")
+    inserted=item("Button")
+    check_row(a,inserted,b,c)
+    assert rect(a)==original[0]
+    assert rect(b)["left"]>original[1]["left"]
+    assert rect(c)["left"]>original[2]["left"]
+    command(loc("#undo").click)
+    assert [rect(s) for s in (a,b,c)]==original and not inside(inserted).count()
+
+    # Move an existing item by grabbing its left edge, and then a group.
+    def drag_insert(start,end,selectors,cancel=False):
+        canvas=loc("#frame").bounding_box()
+        session=page.context.new_cdp_session(page)
+        def mouse(kind, point):
+            session.send("Input.dispatchMouseEvent", {
+                "type":kind,"x":canvas["x"]+point[0],"y":canvas["y"]+point[1],
+                "buttons":int(kind!="mouseReleased"),"button":"left","clickCount":1})
+        mouse("mousePressed",start)
+        mouse("mouseMoved",end)
+        assert loc("#guides .inserting").count()==len(selectors)
+        preview=loc("#guides .inserting").evaluate_all("""els=>els.map(e=>[parseFloat(e.style.left),parseFloat(e.style.top)])""")
+        for selector, (left,top) in zip(selectors,preview):
+            assert abs(rect(selector)["left"]-left)<.1 and abs(rect(selector)["top"]-top)<.1
+        mouse("mouseMoved",(end[0]+1,end[1]))
+        assert loc("#guides .inserting").count()==len(selectors)
+        shot("insert-preview")
+        if cancel:
+            page.keyboard.press("Escape")
+        mouse("mouseReleased",end)
+        session.detach()
+        assert not inside("[data-ep-insertion]").count()
+        if not cancel:
+            for selector, (left,top) in zip(selectors,preview):
+                assert abs(rect(selector)["left"]-left)<.1 and abs(rect(selector)["top"]-top)<.1
+
+    start=(rect(c)["left"]+7,rect(c)["top"]+15)
+    drag_insert(start,seam(a,b),[c],cancel=True)
+    assert [rect(s) for s in (a,b,c)]==original
+    drag_insert(start,seam(a,b),[c])
+    check_row(a,c,b)
+    command(loc("#undo").click)
+    assert [rect(s) for s in (a,b,c)]==original
+    add("Button","Delta")
+    d=item("Delta")
+    inside(c).click(modifiers=["Shift"])
+    separation=rect(d)["left"]-rect(c)["left"]
+    drag_insert(start,seam(a,b),[d,c])
+    check_row(a,c,d,b)
+    assert abs(rect(d)["left"]-rect(c)["left"]-separation)<.1
+    assert loc(".selection-count").inner_text()=="2 selected"
+    shot("inserted-group")
+    command(loc("#undo").click)
+    check_row(a,b,c,d)
+    command(loc("#redo").click)
+    check_row(a,c,d,b)
+    go("index.html")
+    go("Inserts.html")
+    check_row(a,c,d,b)
+    panel("Repository")
+    with page.expect_download() as download:
+        loc("#export").click()
+    saved=Path(download.value.path()).read_text()
+    assert "data-ep-insertion" not in saved
+    example=page.context.new_page()
+    example.set_content(saved)
+    assert example.locator('[data-editpage-type=button]').all_inner_texts()==["Alpha","Gamma","Delta","Beta"]
+    example.close()
+
+    # Sidebars push vertically. A balanced pair can also make space when
+    # both of its outside edges have already reached the page margin.
+    new_layout("Rails")
+    add("Sidebar","Navigation")
+    add("Button","First")
+    add("Button","Last")
+    first,last=item("First"),item("Last")
+    old_y=rect(last)["top"]
+    drop("Button",left,35,(rect(first)["bottom"]+old_y)/2-rect(left)["top"])
+    page.keyboard.press("Escape")
+    assert rect(first)["top"] < rect(inserted)["top"] < rect(last)["top"]
+    assert rect(last)["top"]>old_y and rect(first)["left"]==rect(last)["left"]
+    new_layout("Full")
+    add("Button","Left")
+    add("Button","Right")
+    a,b=item("Left"),item("Right")
+    inside(a).click(modifiers=["Shift"])
+    props.get_by_role("button",name="Side by side").click()
+    full=rect(a)["width"]
+    panel("Add")
+    drop("Button",main,*seam(a,b))
+    page.keyboard.press("Escape")
+    check_row(a,inserted,b)
+    assert abs(rect(a)["width"]-rect(b)["width"])<.1 and rect(a)["width"]<full
+    assert abs(rect(b)["right"]-rect(main)["right"]+24)<.1
+    shot("insert-balanced")
+    command(loc("#undo").click)
+    assert rect(a)["width"]==full and rect(b)["width"]==full
+
+    # Touching windows allow insertion at their edge and nesting inside.
+    new_layout("Touching")
+    panel("Page Style")
+    loc("#theme [name=gap]").fill("0")
+    add("Custom window")
+    window = "[data-editpage-type=window]"
+    edge = rect(window)["right"]
+    top = rect(window)["top"]
+    drop("Custom window", main, edge, top)
+    drop("Button", main, edge+2, top+32)
+    type_text("Between")
+    between = item("Between")
+    assert not inside(window+" "+between).count()
+    assert rect(between)["left"] == edge and rect(between)["top"] == top
+    drop("Button", main, edge-150, top+50)
+    type_text("Inside")
+    assert inside(window+" "+item("Inside")).count() == 1
+
     assert not errors, errors
     print(
         "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
@@ -1129,7 +1272,7 @@ def run(page):
         "sidebar positions, snap guides, resize handles, exported layout, text border selection, "
         "marquee selection, group moves, cancellation, group deletion, double-click editing, text selection, per-page undo/redo, "
         "preset creation, renaming, removal, inherited button settings and dimensions, "
-        "mobile reflow, menu, overrides, HTML export and symmetric layout"
+        "mobile reflow, menu, overrides, HTML export, symmetric layout and row, group and sidebar insertion"
     )
 
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {snapRect} from '../js/snap.js';
+import {insertBetween} from '../js/insert.js';
 
 const box={left:20,top:20,width:960,height:760};
 const rect=(left,top,width=80,height=40)=>({left,top,width,height});
@@ -55,3 +56,31 @@ assert.deepEqual(place(rect(51,110,408),[right],{edge:'w'}).rect,left);
 assert.equal(place(rect(545,110,411),[left],{free:true}).rect.left,545);
 assert.equal(place(rect(303,110,183),[],{box:rect(175,20,650,760),gap:20,edge:'e'}).rect.width,187);
 console.log('PASS: edge insets, centred gaps and mirrored resize handles');
+
+// Insertion follows the pointer, even if the selection was grabbed off-centre.
+const neighbour=(id,left,top=100)=>({...rect(left,top),id});
+const seam=(entries,x,extra={})=>insertBetween({entries,box,want:rect(x,115,60),x,y:115,gap:12,...extra});
+const row=[neighbour('a',200),neighbour('b',292)];
+const balanced=seam(row,286);
+assert.deepEqual(balanced.rect,rect(256,100,60));
+assert.deepEqual(balanced.entries.map(p=>p.left),[164,328]);
+assert.deepEqual(row,[neighbour('a',200),neighbour('b',292)]);
+assert.equal(seam(row,230),null);
+assert.equal(seam(row,286,{y:300}),null);
+assert.equal(seam([row[0],neighbour('b',400)],340),null);
+
+// A margin on one side shifts the work to the other. Leave other rows alone.
+const chain=[neighbour('a',20),neighbour('b',112),neighbour('c',204),neighbour('d',112,152)];
+const packed=seam(chain,106);
+assert.deepEqual(packed.entries.map(p=>p.left),[20,184,276,112]);
+assert.deepEqual(packed.shifts.map(p=>p.from.id),['b','c']);
+assert.equal(seam(chain.slice(0,2),106,{box:rect(20,20,172,600)}),null);
+const tight=chain.slice(0,2).map(p=>({...p,minWidth:40}));
+const reduced=seam(tight,106,{box:rect(20,20,172,600)});
+assert.deepEqual(reduced.entries.map(p=>[p.left,p.width]),[[20,44],[148,44]]);
+assert.equal(seam(tight,106,{box:rect(20,20,172,600),want:rect(106,100,80)}),null);
+const column=[neighbour('a',20,20),neighbour('b',20,60)];
+const stacked=seam(column,45,{gap:0,y:60});
+assert.deepEqual(stacked.rect,rect(20,60,60));
+assert.equal(stacked.entries[1].top,100);
+console.log('PASS: gap insertion, chained moves, edge constraints, minimum widths and vertical stacking');

@@ -26,6 +26,8 @@ Click anywhere on a text box or text link to select it. You can also grab the ed
 
 Drag an element or drag from **Add**. The outline previews the drop position. Pink guides appear when edges or centres line up, including across the page. Short lines with end marks show equal gaps. Place two items, then drag a third near the next equal interval to extend the pattern.
 
+To insert an item or a selection from one region, drag the pointer into the gap between two neighbours in a row or column. Watch the neighbours shift to make room while the selection keeps its spacing. If a row fills the available width, explicitly sized neighbours can narrow to fit. **Shift** skips insertion, **Escape** cancels the drag and **Undo** reverses the whole change.
+
 Select a control and drag a corner or side handle to resize it. Guides also help match another control’s width or height. Text controls grow enough to show their content. **Fit to contents** restores automatic sizing. Headers and sidebars size themselves around their contents.
 
 Hold **Shift** to skip alignment while keeping minimum margins. Press **Escape** to cancel a move or resize. Positions and sizes are saved in the page’s HTML and CSS. Handles and guides stay in the editor.

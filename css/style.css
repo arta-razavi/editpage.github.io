@@ -96,6 +96,7 @@ fieldset {margin:0;padding:6px 0;border:0}
 #guides {position:absolute;z-index:2;pointer-events:none;overflow:hidden}
 #guides > * {position:absolute}
 .ghost {border:1.5px solid #7462ca;border-radius:4px;background:#8063ee14}
+.ghost.inserting {border:2px solid #6856c5;border-radius:5px;background:#9482f12b}
 .rule {background:#db478d}
 .measure::before,.measure::after {content:"";position:absolute;background:inherit}
 .horizontal.measure::before,.horizontal.measure::after {width:1px;height:7px;top:-3px}

@@ -1,6 +1,6 @@
-import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=mobile1';
-import {choices, styledOptions} from './theme.js?v=mobile1';
-import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=mobile1';
+import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=insert1';
+import {choices, styledOptions} from './theme.js?v=insert1';
+import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=insert1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -204,6 +204,12 @@ function arrange(area,placements,point) {
       if(q===p) continue;
       if(q.top>=p.top+p.height+point.gap-.1) bottom=Math.min(bottom,q.top);
       else if(p.top<q.top+q.height+point.gap-.1 && q.left>p.left) right=Math.min(right,q.left);
+    }
+    if(p.resize) {
+      const o=JSON.parse(p.node.dataset.editpageOptions);
+      o.width=p.width;
+      p.node.style.width=p.width+'px';
+      p.node.dataset.editpageOptions=JSON.stringify(o);
     }
     unpair(p.node);
     const s=p.node.style;
@@ -438,12 +444,6 @@ export function updateLayout(source, {type,id,ids=[id],plans,options,target='',p
       const placements=plan.placements.map(p=>{
         const node=selected.get(p.id);
         if(!node || structural(node.dataset.editpageType)) throw Error('Select movable elements.');
-        if(p.resize) {
-          const o=JSON.parse(node.dataset.editpageOptions);
-          o.width=p.width;
-          node.style.width=p.width+'px';
-          node.dataset.editpageOptions=JSON.stringify(o);
-        }
         node.style.removeProperty('--ep-x');
         node.style.removeProperty('--ep-width');
         return {...p,node};
