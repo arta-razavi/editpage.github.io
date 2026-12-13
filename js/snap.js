@@ -89,17 +89,24 @@ function magnets(a,rect,side,peers,box,gap) {
 
 // Resolve a collision at the nearest legal boundary. Using the two axes
 // separately also lets an item fit into a corner between several neighbours.
-function clearSpace(rect,box,occupied,gap,edge,min) {
-  const collides=r=>occupied.some(p=>axes.every(a=>intersects(r,p,a,gap)));
+function clearSpace(rect,box,occupied,gap,edge,min,parts) {
+  const collides=r=>{
+    if(!parts) return occupied.some(p=>axes.every(a=>intersects(r,p,a,gap)));
+    return parts.some(part=>{
+      const member={...part,left:r.left+part.left,top:r.top+part.top};
+      return part.obstacles.some(p=>axes.every(a=>intersects(member,p,a,gap)));
+    });
+  };
   if(!collides(rect)) return rect;
   let best=null,score=Infinity;
   const choices=axes.map(a=>{
     const side=edgeFor(edge,a);
     const values=new Set([0]);
     if(edge && !side) return values;
-    for(const p of occupied) {
-      if(!side || leading(side)) values.add(end(p,a)+gap-rect[a]);
-      if(!side || !leading(side)) values.add(p[a]-gap-end(rect,a));
+    const members=parts || [{left:0,top:0,width:rect.width,height:rect.height,obstacles:occupied}];
+    for(const member of members) for(const p of member.obstacles) {
+      if(!side || leading(side)) values.add(end(p,a)+gap-rect[a]-member[a]);
+      if(!side || !leading(side)) values.add(p[a]-gap-rect[a]-end(member,a));
     }
     return values;
   });
@@ -114,7 +121,7 @@ function clearSpace(rect,box,occupied,gap,edge,min) {
   return best;
 }
 
-export function snapRect({want,box,peers,occupied,gap,edge='',free=false,min={width:1,height:1}}) {
+export function snapRect({want,box,peers,occupied,parts,gap,edge='',free=false,min={width:1,height:1}}) {
   let rect={...want};
   const selected=[];
   for(const a of axes) {
@@ -137,7 +144,7 @@ export function snapRect({want,box,peers,occupied,gap,edge='',free=false,min={wi
       break;
     }
   }
-  const result=clearSpace(rect,box,occupied,gap,edge,min);
+  const result=clearSpace(rect,box,occupied,gap,edge,min,parts);
   if(!result) return null;
   const lines=selected.flatMap(({a,match})=>
     Math.abs(rect[a]-result[a])<epsilon && Math.abs(end(rect,a)-end(result,a))<epsilon ? match.lines(result) : []);

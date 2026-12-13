@@ -1,5 +1,6 @@
-import {editable, container, structural} from './layout.js?v=snap1';
-import {snapRect} from './snap.js?v=snap1';
+import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=select1';
+import {editable, container, structural} from './layout.js?v=select1';
+import {snapRect} from './snap.js?v=select1';
 
 const id=el=>el?.dataset.editpageId;
 const rect=el=>{
@@ -8,7 +9,7 @@ const rect=el=>{
 };
 function targetAt(doc,x,y,moving) {
   for(const hit of doc.elementsFromPoint(x,y)) {
-    if(moving?.contains(hit)) continue;
+    if(moving.some(el=>el?.contains(hit))) continue;
     const el=editable(hit);
     return container(el)?el:editable(el?.parentElement);
   }
@@ -42,16 +43,15 @@ function resizeRect(start,edge,dx,dy) {
   return r;
 }
 
-// Use the actual content box, including padding, scroll position and borders.
-// Reference lines may cross regions. Only siblings constrain the drop.
-export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}={}) {
-  const host=edge ? editable(moving.parentElement) : targetAt(doc,x,y,moving);
-  const area=container(host) || doc.querySelector('[data-editpage-main]') || doc.body;
-  const gap=parseFloat(doc.defaultView.getComputedStyle(doc.documentElement).getPropertyValue('--ep-gap')||'12');
-  const box=bounds(doc,area,gap);
-  size=size || rect(moving);
-  const want=edge ? resizeRect(start,edge,dx,dy) :
-    {left:x-dx,top:y-dy,width:size.width,height:size.height};
+const region=(doc,host)=>container(host) || doc.querySelector('[data-editpage-main]') || doc.body;
+const pageGap=doc=>parseFloat(doc.defaultView.getComputedStyle(doc.documentElement).getPropertyValue('--ep-gap')||'12');
+const local=(r,box)=>({...r,left:Math.max(0,r.left-box.left),top:Math.max(0,r.top-box.top)});
+function neighbours(area,host,ignored) {
+  const siblings=elements(area,host).filter(el=>!ignored.includes(el));
+  const plain=siblings.filter(el=>!id(el));
+  return siblings.map(el=>({...rect(el),id:id(el),index:plain.indexOf(el)})).filter(p=>p.width && p.height);
+}
+function growRegion(host,box,want,edge) {
   const type=host?.dataset.editpageType;
   if(type==='sidebar') {
     // An auto-sized sidebar can widen for a newly added or resized control.
@@ -67,14 +67,26 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}=
     box.width=width;
   }
   if(type==='header' || type==='toggle') box.height=Math.max(box.height,want.height+Math.max(0,want.top-box.top));
+}
+
+// Use the actual content box, including padding, scroll position and borders.
+// Reference lines may cross regions. Only siblings constrain the drop.
+export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}={}) {
+  const host=edge ? editable(moving.parentElement) : targetAt(doc,x,y,[moving]);
+  const area=region(doc,host);
+  const gap=pageGap(doc);
+  const box=bounds(doc,area,gap);
+  size=size || rect(moving);
+  const want=edge ? resizeRect(start,edge,dx,dy) :
+    {left:x-dx,top:y-dy,width:size.width,height:size.height};
+  const type=host?.dataset.editpageType;
+  growRegion(host,box,want,edge);
   if(box.width<=0 || box.height<=0) return null;
-  const siblings=elements(area,host).filter(el=>el!==moving);
-  const plain=siblings.filter(el=>!id(el));
-  const entries=siblings.map(el=>({...rect(el),id:id(el),index:plain.indexOf(el)})).filter(p=>p.width && p.height);
+  const entries=neighbours(area,host,[moving]);
   const peers=[...entries];
   for(const el of doc.querySelectorAll('[data-editpage-id]')) {
     if(structural(el.dataset.editpageType) || moving?.contains(el) || el.contains(moving) ||
-       el.contains(area) || siblings.includes(el) || editable(el.parentElement)!==null && area.contains(el)) continue;
+       el.contains(area) || entries.some(p=>p.id===id(el)) || editable(el.parentElement)!==null && area.contains(el)) continue;
     const r=rect(el);
     if(r.width && r.height) peers.push(r);
   }
@@ -93,54 +105,130 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}=
     solution=plan();
   }
   if(!solution) return null;
-  const local=r=>({...r,left:Math.max(0,r.left-box.left),top:Math.max(0,r.top-box.top)});
-  return {target:id(host)||'',point:{entries:entries.map(local),rect:local(solution.rect),gap},
+  return {target:id(host)||'',point:{entries:entries.map(r=>local(r,box)),rect:local(solution.rect,box),gap},
     guide:solution.rect,lines:solution.lines};
 }
 
-export function enableMovement(doc,{enabled,select,save,guide,redraw}) {
-  let drag, suppressClick=false;
+// For a group, snap the outer bounds and apply a single translation to every
+// member. Test actual members for collisions so an unselected item in a gap
+// between them doesn't push the whole selection away.
+function groupDrop(doc,items,drag,e) {
+  const parts=items.map(el=>({el,...rect(el),parent:editable(el.parentElement)}));
+  const shared=parts.every(p=>p.parent===parts[0].parent);
+  const host=shared ? targetAt(doc,e.clientX,e.clientY,items) : null;
+  const gap=pageGap(doc);
+  const scenes=new Map();
+  const left=Math.min(...parts.map(p=>p.left)),top=Math.min(...parts.map(p=>p.top));
+  const width=Math.max(...parts.map(p=>p.left+p.width))-left;
+  const height=Math.max(...parts.map(p=>p.top+p.height))-top;
+  let xMin=-Infinity,yMin=-Infinity,xMax=Infinity,yMax=Infinity;
+  for(const p of parts) {
+    const parent=shared?host:p.parent;
+    if(!scenes.has(parent)) {
+      const area=region(doc,parent);
+      const box=bounds(doc,area,gap);
+      if(shared) growRegion(parent,box,{width,height,left:box.left,top:box.top},false);
+      scenes.set(parent,{box,entries:neighbours(area,parent,items),target:id(parent)||'',parts:[]});
+    }
+    const scene=scenes.get(parent),b=scene.box;
+    scene.parts.push(p);
+    p.obstacles=scene.entries;
+    p.left-=left;p.top-=top;
+    // Selections that span several regions keep their original parents.
+    xMin=Math.max(xMin,b.left-p.left);
+    xMax=Math.min(xMax,b.left+b.width-p.left-p.width);
+    yMin=Math.max(yMin,b.top-p.top);
+    yMax=Math.min(yMax,b.top+b.height-p.top-p.height);
+  }
+  if(xMax<xMin-.05 || yMax<yMin-.05) return null;
+  const box={left:xMin,top:yMin,width:Math.max(0,xMax-xMin)+width,height:Math.max(0,yMax-yMin)+height};
+  const want={left:left+e.clientX-drag.x,top:top+e.clientY-drag.y,width,height};
+  const peers=[...scenes.values()].flatMap(s=>s.entries);
+  const solution=snapRect({want,box,peers,parts,free:e.shiftKey,gap});
+  if(!solution) return null;
+  const placed=p=>({id:id(p.el),left:solution.rect.left+p.left,top:solution.rect.top+p.top,width:p.width,height:p.height});
+  const plans=[...scenes.values()].map(s=>({
+    target:s.target,gap,entries:s.entries.map(r=>local(r,s.box)),
+    placements:s.parts.map(p=>local(placed(p),s.box))
+  }));
+  return {plans,guide:solution.rect,ghosts:parts.map(placed),lines:solution.lines};
+}
+
+export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,redraw}) {
+  let drag,suppressClick=false;
   doc.addEventListener('pointerdown',e=>{
-    if(!enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey || e.target.isContentEditable) return;
-    const el=editable(e.target);
-    if(!el || structural(el.dataset.editpageType)) return;
-    const rect=el.getBoundingClientRect();
-    drag={pointer:e.pointerId,el,x:e.clientX,y:e.clientY,dx:e.clientX-rect.left,dy:e.clientY-rect.top};
+    suppressClick=false;
+    if(!enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
+    const {el,border}=hitTest(e);
+    if(e.target.isContentEditable && !border && !e.shiftKey) return;
+    if(border || e.shiftKey && el) {
+      e.preventDefault();
+      if(doc.activeElement?.isContentEditable) doc.activeElement.blur();
+    }
+    const current=selected();
+    const items=el && current.includes(el) ? current : el?[el]:[];
+    const onSelection=el && current.includes(el) && !structural(el.dataset.editpageType);
+    const drawing=!border && !onSelection && canMarquee(el,e.target,e);
+    if(!drawing && (!el || structural(el.dataset.editpageType))) return;
+    const r=el?.getBoundingClientRect();
+    const add=e.shiftKey?current.filter(item=>!structural(item.dataset.editpageType)):[];
+    drag={pointer:e.pointerId,el,items,drawing,add,x:e.clientX,y:e.clientY,
+      dx:r?e.clientX-r.left:0,dy:r?e.clientY-r.top:0};
   },true);
-  doc.addEventListener('dragstart',e=>{if(enabled() && editable(e.target)) e.preventDefault();},true);
+  doc.addEventListener('dragstart',e=>{if(enabled() && (drag || editable(e.target))) e.preventDefault();},true);
   doc.addEventListener('pointermove',e=>{
-    if(!drag || drag.pointer!==e.pointerId) return;
+    if(!enabled()) return;
+    if(!drag) {
+      const {el,border}=hitTest(e);
+      doc.documentElement.toggleAttribute('data-ep-move',border || (selected().length>1 && selected().includes(el)));
+      return;
+    }
+    if(drag.pointer!==e.pointerId) return;
     if(!drag.active && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) return;
     if(!drag.active){
       drag.active=true;
-      drag.el.setPointerCapture(e.pointerId);
+      doc.documentElement.setPointerCapture(e.pointerId);
       doc.getSelection()?.removeAllRanges();
     }
-    drag.drop=dropAt(doc,e.clientX,e.clientY,{moving:drag.el,dx:drag.dx,dy:drag.dy,free:e.shiftKey});
     e.preventDefault();
-    guide(drag.drop);
+    if(drag.drawing) {
+      const box=marqueeRect(drag.x,drag.y,e);
+      drag.hits=enclosed(doc,box,drag.add);
+      marquee(drag.hits,box);
+    } else {
+      drag.drop=drag.items.length>1 ? groupDrop(doc,drag.items,drag,e) :
+        dropAt(doc,e.clientX,e.clientY,{moving:drag.el,dx:drag.dx,dy:drag.dy,free:e.shiftKey});
+      guide(drag.drop);
+    }
   },true);
   function end(e,cancel=false) {
     if(!drag || drag.pointer!==e.pointerId) return;
-    const {el,drop,active}=drag;
+    const {items,drop,active,drawing,hits}=drag;
     drag=null;
     if(!active) return;
-    guide(null);
-    if(drop && !cancel && enabled()){
-      select(el);
-      save(el,drop);
-    }
     suppressClick=true;
-    setTimeout(()=>{suppressClick=false;},0);
+    guide(null);
+    if(!cancel && enabled()) {
+      if(drawing) select(hits);
+      else if(drop) {
+        select(items);
+        save(items,drop);
+      }
+    }
     redraw();
   }
   doc.addEventListener('keydown',e=>{
-    if(e.key==='Escape' && drag) end({pointerId:drag.pointer},true);
+    if(e.key==='Escape' && drag) {
+      e.preventDefault();
+      end({pointerId:drag.pointer},true);
+    }
   },true);
-  doc.addEventListener('pointerup',end,true);
+  doc.addEventListener('pointerup',e=>end(e),true);
   doc.addEventListener('pointercancel',e=>end(e,true),true);
   doc.addEventListener('lostpointercapture',e=>end(e,true),true);
-  doc.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();}},true);
+  doc.addEventListener('click',e=>{
+    if(suppressClick && e.detail) {e.preventDefault();e.stopImmediatePropagation();suppressClick=false;}
+  },true);
 }
 
 // The resize handles live in the editor overlay. Pointer capture keeps a

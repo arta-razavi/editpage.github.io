@@ -1,15 +1,18 @@
-import {toolbar} from './toolbar.js?v=snap1';
-import {editText, editingCSS, labelIndex, settings} from './inline.js?v=snap1';
+import {hitTest,roots} from './selection.js?v=select1';
+import {toolbar} from './toolbar.js?v=select1';
+import {editText, editingCSS, labelIndex, settings} from './inline.js?v=select1';
 import {starterFiles,pushStarter} from './starter.js';
-import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=snap1';
-import {enableMovement, enableResize, dropAt} from './move.js?v=snap1';
-import {component, labels, restyle, names, disclosureCSS} from './components.js?v=snap1';
-import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout} from './layout.js?v=snap1';
-import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=snap1';
+import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=select1';
+import {enableMovement, enableResize, dropAt} from './move.js?v=select1';
+import {component, labels, restyle, names, disclosureCSS} from './components.js?v=select1';
+import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout} from './layout.js?v=select1';
+import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=select1';
 
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
-const S = { owner: '', repo: '', branch: '', token: '', tree: [], entries: new Map(), cache: new Map(), page: null, sel: null, sid: crypto.randomUUID().slice(0, 8) };
+const S = { owner: '', repo: '', branch: '', token: '', tree: [], entries: new Map(), cache: new Map(), page: null, items: [],
+  get sel(){return this.items.length===1?this.items[0]:null;},
+  sid: crypto.randomUUID().slice(0, 8) };
 let publishedUrl = null;
 let showingPublished = false;
 let readyTimer;
@@ -26,7 +29,7 @@ function say(msg,bad=false) {
 function statusDot() {
   const dot=$('#status');
   dot.hidden=!S.page;
-  const state=S.sel?'Editing':draft(S.page)?'Preview':'Live';
+  const state=S.items.length?'Editing':draft(S.page)?'Preview':'Live';
   if(dot.dataset.state===state.toLowerCase()) return;
   dot.dataset.state=state.toLowerCase();
   $('#status-text').textContent=state;
@@ -108,10 +111,8 @@ navigator.serviceWorker?.addEventListener('message', async (e) => {
 // ---------- Preview ----------
 function openPublished() {
   clearInterval(readyTimer);
-  clearTool();
   showingPublished = true;
-  S.sel = null;
-  hov.hidden = pick.hidden = true;
+  selectItem(null);
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
   frame.src = publishedUrl;
   frame.hidden = false;
@@ -121,11 +122,9 @@ function openPublished() {
 
 async function open(path,hash='') {
   try { await swReady; } catch (e) { return say(e.message, true); }
-  clearTool();
   showingPublished = false;
   frame.setAttribute('sandbox', 'allow-same-origin');
-  S.sel = null;
-  hov.hidden = pick.hidden = true;
+  selectItem(null);
   S.page = path; mark();
   await loadTheme(path);
   if(S.page!==path)return;
@@ -154,6 +153,7 @@ function showGuides(drop,resizing=false) {
   guides.replaceChildren();
   guides.hidden=!drop;
   pick.classList.toggle('adjusting',!!drop);
+  multi.hidden=!!drop;
   hov.hidden=true;
   if(!drop) return;
   Object.assign(guides.style,{left:frame.offsetLeft+'px',top:frame.offsetTop+'px',
@@ -166,7 +166,7 @@ function showGuides(drop,resizing=false) {
     guides.append(div);
     return div;
   }
-  draw('ghost',left,top,width,height);
+  for(const r of drop.ghosts || [drop.guide]) draw('ghost',r.left,r.top,r.width,r.height);
   for(const {axis,coordinate,from,to,spacing} of drop.lines) {
     if(to<=from) continue;
     const vertical=axis==='left';
@@ -202,7 +202,8 @@ function place(div, el) {
   const r=el.getBoundingClientRect();
   div.style.borderRadius=el.ownerDocument.defaultView.getComputedStyle(el).borderRadius;
   if(div===pick) {
-    div.classList.toggle('resizable',!structural(el.dataset.editpageType));
+    const type=el.dataset.editpageType;
+    div.classList.toggle('resizable',!structural(type) && !(type==='text' && el.querySelector('[data-ep-editor]')));
     div.classList.toggle('compact',r.width<46||r.height<28);
   }
   const parent=el.parentElement.closest('[data-editpage-main],[data-editpage-region],[data-editpage-type=window],[data-editpage-type=toggle]');
@@ -212,27 +213,64 @@ function place(div, el) {
   outline(div,{left,top,width:Math.max(0,Math.min(r.right,bounds.right)-left),
     height:Math.max(0,Math.min(r.bottom,bounds.bottom)-top)});
 }
+const multi=$('#multi'),band=$('#marquee');
+function showSelection(items,rect) {
+  multi.replaceChildren();
+  outline(band,rect);
+  pick.hidden=hov.hidden=true;
+  for(const el of items) {
+    const marker=document.createElement('div');
+    marker.className='ov member';
+    multi.append(marker);
+    place(marker,el);
+  }
+}
 function redraw() {
-  place(pick,S.sel);
-  hov.hidden=true;
+  showSelection(S.items.length>1?S.items:[]);
+  if(S.sel) place(pick,S.sel);
 }
 function selectItem(el,index=0) {
-  S.sel=el;
+  selectMany(el?[el]:[],index);
+}
+function selectMany(items,index=0) {
+  S.items=items;
   selectedIndex=index;
   statusDot();
-  if (el) editSelection(el,index);
-  else clearTool();
+  if(S.sel) editSelection(S.sel,index);
+  else {
+    clearTool();
+    if(items.length) {
+      const count=document.createElement('span');
+      count.className='selection-count';
+      count.textContent=items.length+' selected';
+      count.setAttribute('role','status');
+      const remove=document.createElement('button');
+      remove.className='delete-selection';
+      remove.type='button';
+      remove.textContent='Delete';
+      remove.title='Delete selected elements';
+      remove.onclick=removeSelection;
+      properties.append(count,remove);
+    }
+  }
   redraw();
 }
-function deleteSelected(event) {
-  if (event.key !== 'Delete' || event.repeat || event.isComposing || event.defaultPrevented ||
-      event.ctrlKey || event.metaKey || event.altKey || !$('#select').checked || !S.sel ||
-      !S.sel.isConnected || S.sel.ownerDocument !== frame.contentDocument ||
-      event.target.isContentEditable || event.target.closest?.('input,textarea,select,[role=textbox]')) return;
-  event.preventDefault();
-  saveLayout({id:S.sel.dataset.editpageId,remove:true});
+function removeSelection() {
+  if(!$('#select').checked || !S.items.length ||
+     S.items.some(el=>!el.isConnected || el.ownerDocument!==frame.contentDocument)) return;
+  saveLayout({ids:S.items.map(el=>el.dataset.editpageId),remove:true});
 }
-document.addEventListener('keydown',deleteSelected);
+function selectionKey(event) {
+  if(event.repeat || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+     event.altKey || !$('#select').checked || !S.items.length || event.target.isContentEditable ||
+     event.target.closest?.('input,textarea,select,[role=textbox]')) return;
+  if(event.key==='Escape' && S.items.length>1 && guides.hidden && band.hidden) selectItem(null);
+  if(event.key==='Delete') {
+    event.preventDefault();
+    removeSelection();
+  }
+}
+document.addEventListener('keydown',selectionKey);
 
 // Runs on every page load in the preview. The preview is same-origin, so the editor reads its DOM directly
 // and draws its outlines in its own overlay, leaving the site's own markup untouched.
@@ -255,19 +293,22 @@ function connectPreview() {
   selectItem(null); mark();
   if(previous!==S.page) loadTheme(S.page).catch(err=>say(err.message,true));
   say('');
-  doc.addEventListener('keydown',deleteSelected);
+  doc.addEventListener('keydown',selectionKey);
   doc.addEventListener('keydown',escapeResize);
   doc.addEventListener('mouseover',e=>{
     const el=editable(e.target);
-    place(hov,guides.hidden && el!==S.sel?el:null);
+    place(hov,guides.hidden && band.hidden && !S.items.includes(el)?el:null);
   },true);
   doc.addEventListener('mouseleave', () => { hov.hidden = true; });
   doc.addEventListener('scroll', redraw, true);
   enableMovement(doc,{
     enabled:()=>$('#select').checked,
-    select:selectItem, redraw,
-    guide:showGuides,
-    save:(el,drop)=>saveLayout({...drop,id:el.dataset.editpageId,move:true})
+    selected:()=>S.items,select:selectMany,marquee:showSelection,redraw,guide:showGuides,
+    save(items,drop) {
+      const ids=items.map(el=>el.dataset.editpageId);
+      if(items.length>1) saveLayout({ids,plans:drop.plans});
+      else saveLayout({...drop,id:ids[0],move:true});
+    }
   });
   doc.addEventListener('keydown',boldShortcut);
   doc.addEventListener('click', (e) => {
@@ -285,8 +326,19 @@ function connectPreview() {
       return;
     }
     e.preventDefault(); e.stopPropagation();
+    const {el,border}=hitTest(e);
+    if(e.shiftKey && el && !structural(el.dataset.editpageType)) {
+      const items=S.items.filter(n=>!structural(n.dataset.editpageType));
+      const next=items.includes(el)?items.filter(n=>n!==el):roots([...items,el]);
+      selectMany(next);
+      return;
+    }
+    if(border) {
+      if(doc.activeElement?.isContentEditable) doc.activeElement.blur();
+      selectItem(el);
+      return;
+    }
     if(e.target.isContentEditable) return;
-    const el=editable(e.target);
     const index=labelIndex(el,e.target);
     selectItem(el,index);
     if(!el) return;
@@ -415,7 +467,7 @@ async function pullSite(target={}) {
     S.page = start?.path || null;
     mark();
     if(!S.page){
-      clearInterval(readyTimer);clearTool();S.sel=null;showingPublished=false;
+      clearInterval(readyTimer);selectItem(null);showingPublished=false;
       frame.hidden=true;frame.removeAttribute('src');$('#empty').hidden=false;hov.hidden=pick.hidden=true;
       pageTheme=readTheme('',localStorage.getItem(repoThemeKey()));showTheme(pageTheme);
       return say('Choose New Page + in Pages, or create a starter page under Repository.');
@@ -533,8 +585,18 @@ function saveLayout(change,{typing=false}={}) {
     // Keep the iframe, selection, scroll position and undo history while typing.
     const samePlace=change.id && result.element && el?.dataset.editpageId===change.id &&
       parentId(el)===change.target && el.dataset.editpageRegion===result.element.dataset.editpageRegion;
-    if(typing || (samePlace && !requiresMigration(doc))) {
-      if(typing || el.querySelector('[data-ep-editor]') && settings(el).bold!==change.options.bold) {
+    if(change.plans && !requiresMigration(doc) &&
+       change.plans.every(plan=>plan.placements.every(p=>parentId(findItem(doc,p.id))===plan.target))) {
+      const sheet=doc.querySelector('style[data-editpage-layout-style]');
+      if(sheet && sheet.textContent!==layoutCSS) sheet.textContent=layoutCSS;
+      for(const [i,area] of result.regions.entries()) {
+        if(result.regions.some(other=>other!==area && other.contains(area))) continue;
+        const target=change.plans[i].target;
+        replaceControl(target?container(findItem(doc,target)):doc.querySelector('[data-editpage-rows]'),area);
+      }
+      selectMany(result.ids.map(id=>findItem(doc,id)));
+    } else if(typing || (samePlace && !requiresMigration(doc))) {
+      if(typing || change.options && el.querySelector('[data-ep-editor]') && settings(el).bold!==change.options.bold) {
         el.dataset.editpageOptions=JSON.stringify(change.options);
         if(!typing) restyle(el,change.type,change.options);
       } else if(change.point) {
@@ -544,11 +606,11 @@ function saveLayout(change,{typing=false}={}) {
         const region=replaceControl(area,result.element.parentElement.closest('[data-editpage-grid]'));
         selectItem(findItem(region,result.id),selectedIndex);
       } else {
-        S.sel=replaceControl(el,result.element);
+        S.items=[replaceControl(el,result.element)];
       }
       redraw();
     } else {
-      pendingSelection={id:result.id,focus:!change.id,index:change.id?selectedIndex:0};
+      pendingSelection={id:result.id,ids:result.ids,focus:!change.id,index:change.id?selectedIndex:0};
       open(S.page);
     }
     return true;
@@ -557,14 +619,16 @@ function saveLayout(change,{typing=false}={}) {
 function restoreSelection(){
   const pending=pendingSelection;
   pendingSelection=null;
-  const el=findItem(frame.contentDocument,pending?.id);
-  if (!el) return;
-  for(let parent=el.parentElement;parent;parent=parent.parentElement) {
+  if(!pending) return;
+  const items=(pending.ids || [pending.id]).map(id=>findItem(frame.contentDocument,id)).filter(Boolean);
+  const [el]=items;
+  if(!el) return;
+  for(const item of items) for(let parent=item.parentElement;parent;parent=parent.parentElement) {
     if(parent.matches('details')) parent.open=true;
   }
-  selectItem(el,pending.index);
+  selectMany(items,pending.index);
   el.scrollIntoView({block:'nearest',inline:'nearest'});
-  if(pending.focus) beginTyping(el,{selectAll:true});
+  if(pending.focus && !pending.ids) beginTyping(el,{selectAll:true});
   redraw();
 }
 

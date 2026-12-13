@@ -1,8 +1,10 @@
-import {labels, linkedText} from './components.js?v=snap1';
+import {labels, linkedText} from './components.js?v=select1';
 
 export const editingCSS=`
 [data-editpage-id] {touch-action:none;user-select:none;cursor:pointer}
 [data-editpage-text] {cursor:text}
+html[data-ep-move],html[data-ep-move] * {cursor:move!important}
+[data-editpage-main],[data-editpage-region] {user-select:none}
 [data-editpage-text]:empty {display:inline-block;min-width:1ch;min-height:1.4em}
 [data-editpage-text]:empty::before {content:attr(data-placeholder);opacity:.5}
 [data-ep-editor] {user-select:text!important;white-space:pre-wrap;display:inline-block;min-width:1ch;

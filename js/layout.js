@@ -1,5 +1,5 @@
-import {choices, styledOptions} from './theme.js?v=snap1';
-import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=snap1';
+import {choices, styledOptions} from './theme.js?v=select1';
+import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=select1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -127,11 +127,11 @@ function copyProperties(old,next,properties) {
     if(value) next.style.setProperty(name,value);
   }
 }
-function arrange(area,el,point) {
+function arrange(area,placements,point) {
   const children=[...area.children].filter(n=>!n.matches(item));
   const entries=point.entries.map(p=>({...p,node:p.id ? findItem(area,p.id) : children[p.index]}))
-    .filter(p=>p.node && p.node!==el);
-  entries.push({...point.rect,node:el});
+    .filter(p=>p.node && !placements.some(m=>m.node===p.node));
+  entries.push(...placements);
   const starts=axis=>[...new Set([0,...entries.map(p=>p[axis])])].sort((a,b)=>a-b);
   const xs=starts('left'),ys=starts('top');
   // Offsets stay at the chosen pixel coordinates until the content stops
@@ -181,7 +181,7 @@ function put(root, el, target, point) {
   if(point?.rect) {
     el.style.removeProperty('--ep-x');
     el.style.removeProperty('--ep-width');
-    arrange(area,el,point);
+    arrange(area,[{...point.rect,node:el}],point);
     return;
   }
   if(area.hasAttribute('data-editpage-grid')) el.style.setProperty('--ep-extra','var(--ep-space)');
@@ -269,6 +269,13 @@ function openLayout(source) {
       row.remove();
     }
     if (!root.querySelector(item)) return prefix.replace(sheet,'') + original + suffix;
+    // An emptied region should accept its next item at the normal margin.
+    for(const area of root.querySelectorAll('[data-editpage-grid]')) {
+      if(area.querySelector(item)) continue;
+      delete area.dataset.editpageGrid;
+      for(const key of tracks) area.style.removeProperty(key);
+      for(const label of area.children) for(const key of placement) label.style.removeProperty(key);
+    }
     const style = '<style data-editpage-layout-style>'+layoutCSS+'</style>';
     if (sheet.test(prefix)) prefix = prefix.replace(sheet,()=>style);
     else if (/<\/head\s*>/i.test(prefix)) prefix = prefix.replace(/<\/head\s*>/i,match=>style+match);
@@ -335,16 +342,38 @@ export function restyleLayout(source, previous, theme) {
   return save();
 }
 
-export function updateLayout(source, {type,id,options,target='',point,remove=false,move=false}) {
+export function updateLayout(source, {type,id,ids=[id],plans,options,target='',point,remove=false,move=false}) {
   const {root,save} = openLayout(source);
-  const old = findItem(root,id);
-  if (id && !old) throw Error('The selected element could not be found. Reopen the page.');
+  const nodes=ids.map(key=>findItem(root,key));
+  const [old]=nodes;
+  if(nodes.some((node,i)=>ids[i] && !node)) throw Error('The selected element could not be found. Reopen the page.');
   if (remove) {
-    // Removing a shell should never silently delete the controls it contains.
-    const body = container(old);
-    if (body) for (const child of directItems(body)) put(root,child,'');
-    old.remove();
+    for(const node of nodes) {
+      // Removing a container keeps its nested controls on the page.
+      const body = container(node);
+      if (body) for (const child of directItems(body)) put(root,child,'');
+      node.remove();
+    }
     return {source:save()};
+  }
+  if(plans) {
+    // Mutate one inert layout and save once, including cross-region moves.
+    const selected=new Map(nodes.map(node=>[node.dataset.editpageId,node]));
+    const regions=plans.map(plan=>{
+      const host=findItem(root,plan.target);
+      if(plan.target && (!container(host) || nodes.some(node=>node.contains(host)))) throw Error('Choose another region.');
+      const area=container(host) || rows(root);
+      const placements=plan.placements.map(p=>{
+        const node=selected.get(p.id);
+        if(!node || structural(node.dataset.editpageType)) throw Error('Select movable elements.');
+        node.style.removeProperty('--ep-x');
+        node.style.removeProperty('--ep-width');
+        return {...p,node};
+      });
+      arrange(area,placements,plan);
+      return area;
+    });
+    return {source:save(),ids,regions};
   }
   if (move) {
     if (!structural(old.dataset.editpageType)) put(root,old,target,point);

@@ -73,6 +73,11 @@ fieldset {margin:0;padding:6px 0;border:0}
 .ov {position:absolute;z-index:1;pointer-events:none}
 #hov {box-shadow:inset 0 0 0 1px #45556838;background:#60758f09}
 #pick {box-shadow:0 0 0 1.5px #7462ca}
+.member {box-shadow:0 0 0 1.5px #7462ca;background:#7462ca08}
+#marquee {border:1px solid #7462ca;background:#7462ca14;border-radius:2px}
+.selection-count {font-size:13px;color:var(--muted);padding:0 10px 0 4px}
+.delete-selection {font-size:13px;color:#a83240;padding:6px 10px;border-radius:6px;background:#faecee}
+.delete-selection:hover {background:#f7dade}
 #pick.adjusting {opacity:0}
 #pick [data-edge] {position:absolute;display:none;place-items:center;width:14px;height:14px;transform:translate(-50%,-50%);pointer-events:auto;touch-action:none;left:50%;top:50%}
 #pick.resizable [data-edge] {display:grid}

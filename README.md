@@ -12,6 +12,14 @@ A browser-based visual editor for GitHub Pages.
 
 Only EditPage elements are selectable. Click the page background to clear the selection. **Delete** removes the selected item and moves the controls inside it to the main area. The key works normally while typing.
 
+## Select and move several items
+
+Drag from empty space around the items you want to select. Each fully enclosed item gets an outline. Hold **Shift** and click to add or remove an item, or hold **Shift** and drag to add another group. The header and sidebars stay docked.
+
+Drag any selected item to move the whole selection. Items from one region can move together into another region that has room. If you select items across several regions, each stays in its own region. **Escape** cancels a drag or clears a group. Press **Delete** or choose **Delete** in the toolbar to remove the group.
+
+For a text box or text link, click near the edge to select the box. Click inside to edit the text. **Escape** finishes typing and leaves the box selected.
+
 ## Align and resize
 
 Drag an element or drag from **Add**. The outline previews the drop position. Pink guides appear when edges or centres line up, including across the page. Short lines with end marks show equal gaps. Place two items, then drag a third near the next equal interval to extend the pattern.

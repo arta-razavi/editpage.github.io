@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <link rel="stylesheet" href="css/style.css?v=snap1">
+  <link rel="stylesheet" href="css/style.css?v=select1">
 </head>
 <body>
   <aside id="left" aria-label="Workspace sidebar">
@@ -62,7 +62,7 @@
           <span id="page-error" role="alert"></span>
         </form>
       </div></details>
-      <details><summary>Add</summary><div id="elements"><p>Click or drag to add. Drag a handle to resize. Hold Shift to skip snapping. Press Escape to finish typing, then Delete to remove an item.</p></div></details>
+      <details><summary>Add</summary><div id="elements"><p>Click or drag to add. Drag a handle to resize. Hold Shift to skip snapping. Drag across empty space to select several items. Shift+click to adjust the selection.</p></div></details>
       <details><summary>Files</summary><div><ul id="tree"></ul></div></details>
       <details id="settings"><summary>Preview Settings</summary><div>
         <div class="seg" role="group" aria-label="Preview width"><button data-w="100%" aria-pressed="true">Desktop</button><span aria-hidden="true">|</span><button data-w="390px" aria-pressed="false">Mobile</button></div>
@@ -80,10 +80,11 @@
       <div class="empty" id="empty"><h1>Open a GitHub Pages site</h1><p>Choose Repository and pull a site to start editing.</p></div>
       <iframe id="frame" title="Site preview" sandbox="allow-same-origin" allow="fullscreen" hidden></iframe>
       <div id="hov" class="ov" hidden></div><div id="pick" class="ov pick" hidden></div>
+      <div id="multi" aria-hidden="true"></div><div id="marquee" class="ov" hidden></div>
       <div id="guides" aria-hidden="true" hidden></div>
       <div id="drop-layer" hidden></div>
     </div>
   </main>
-  <script type="module" src="js/main.js?v=snap1"></script>
+  <script type="module" src="js/main.js?v=select1"></script>
 </body>
 </html>

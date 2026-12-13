@@ -611,11 +611,146 @@ def run(page):
     assert exported.locator(item("First")).bounding_box()["y"] == 530
     assert exported.locator(win).bounding_box()["width"] == 340
     exported.close()
+
+    # Single clicks on the rim must leave text editing, even if a caret
+    # is already inside. In the middle Delete still edits individual letters.
+    panel("Pages")
+    loc("#new-page").click()
+    loc('#create-page [name=path]').fill("Groups")
+    command(loc("#create-page button").first.click)
+    add("Text box", "Editable label")
+    text_box = '[data-editpage-type=text]'
+    inside(text_box).click()
+    page.keyboard.press("Home")
+    page.keyboard.press("Delete")
+    assert inside(text_box).inner_text() == "ditable label"
+    inside(text_box).click(position={"x": 2, "y": 10})
+    assert inside("[data-ep-editor]").count() == 0 and loc("#pick").is_visible()
+    command(lambda: page.keyboard.press("Delete"))
+    assert inside(text_box).count() == 0
+
+    add("Clickable text", "Outside edge", link="index.html")
+    bounds = inside(text_box).bounding_box()
+    page.mouse.click(bounds["x"]-2, bounds["y"]+10)
+    assert loc("#pick").is_visible() and not inside("[data-ep-editor]").count()
+    command(lambda: page.keyboard.press("Delete"))
+    assert not inside(text_box).count()
+
+    add("Text box", "First label")
+    add("Button", "Move me")
+    add("Button", "Leave me")
+    first = text_box
+    second = '[data-editpage-type=button]:has-text("Move me")'
+    third = '[data-editpage-type=button]:has-text("Leave me")'
+
+    def sweep(start, end, cancel=False, moving=False):
+        canvas = loc("#frame").bounding_box()
+        # Send real pointer input without installing browser drag listeners in the sandbox.
+        session = page.context.new_cdp_session(page)
+        def pointer(kind, point, held):
+            session.send("Input.dispatchMouseEvent", {
+                "type": kind, "x": canvas["x"] + point[0], "y": canvas["y"] + point[1],
+                "button": "left", "buttons": int(held), "clickCount": 1,
+            })
+        pointer("mousePressed", start, True)
+        pointer("mouseMoved", end, True)
+        if moving:
+            assert loc("#guides .ghost").count() == 2
+            shot("group-move")
+        else:
+            assert loc("#marquee").is_visible()
+            shot("marquee")
+        if cancel:
+            page.keyboard.press("Escape")
+        pointer("mouseReleased", end, False)
+        session.detach()
+        assert loc("#marquee").is_hidden() and loc("#guides").is_hidden()
+
+    a, b, c = rect(first), rect(second), rect(third)
+    start, end = (a["left"]-8, a["top"]-8), (b["right"]+4, b["bottom"]+8)
+    sweep(start, end, cancel=True)
+    assert loc(".selection-count").count() == 0
+    sweep(end, start)
+    assert loc(".selection-count").inner_text() == "2 selected"
+    assert loc("#multi .member").count() == 2
+    assert inside("[data-ep-editor]").count() == 0
+    inside(third).click(modifiers=["Shift"])
+    assert loc(".selection-count").inner_text() == "3 selected"
+    inside(third).click(modifiers=["Shift"])
+    assert loc(".selection-count").inner_text() == "2 selected"
+    start = (a["left"]+10, a["top"]+10)
+    end = (start[0]+130, start[1]+160)
+    sweep(start, end, cancel=True, moving=True)
+    assert rect(first) == a
+    sweep(start, end, moving=True)
+    assert rect(first)["top"] == a["top"]+160
+    assert rect(second)["left"] - rect(first)["left"] == b["left"] - a["left"]
+    assert rect(second)["top"] - rect(first)["top"] == b["top"] - a["top"]
+    assert rect(third) == c
+    assert loc(".selection-count").inner_text() == "2 selected"
+    shot("group-selected")
+    command(lambda: page.keyboard.press("Delete"))
+    assert inside(first).count() == inside(second).count() == 0
+    assert inside(third).inner_text() == "Leave me"
+    add("Sidebar", "Navigation")
+    add("Button", "One")
+    add("Button", "Two")
+    side = '[data-editpage-region=left]'
+    ab = rect(side+" > button:first-of-type")
+    bb = rect(side+" > button:last-of-type")
+    sweep((ab["left"]-8,ab["top"]-6),(bb["right"]+8,bb["bottom"]+8))
+    assert loc("#multi .member").count() == 2
+    sweep((ab["left"]+8,ab["top"]+8),(ab["left"]+8,ab["top"]+190),moving=True)
+    assert rect(side+" > button:first-of-type")["top"] == ab["top"]+182
+    assert rect(side+" > button:last-of-type")["top"] == bb["top"]+182
+    command(props.get_by_role("button", name="Delete").click)
+    assert inside(side).count() == 1 and inside(side+" > button").count() == 0
+    assert inside(third).count() == 1
+
+    # Transfer a group to another region and keep the same selection after
+    # navigation. A mixed selection can then move in its respective regions.
+    inside(side+" strong").click()
+    add("Button", "Side one")
+    add("Button", "Side two")
+    s1 = '[data-editpage-type=button]:has-text("Side one")'
+    s2 = '[data-editpage-type=button]:has-text("Side two")'
+    ab, bb = rect(s1), rect(s2)
+    sweep((ab["left"]-8,ab["top"]-5),(bb["right"]+7,bb["bottom"]+6))
+    assert loc("#multi .member").count() == 2
+    command(lambda: sweep((ab["left"]+10,ab["top"]+10),(595,290),moving=True))
+    assert inside(side+" > button").count() == 0
+    assert loc("#multi .member").count() == 2
+    assert rect(s2)["top"] - rect(s1)["top"] == bb["top"] - ab["top"]
+    page.keyboard.press("Escape")
+    assert loc("#multi .member").count() == 0
+    inside(side+" strong").click()
+    add("Button","Mixed")
+    mixed = side+" > button"
+    inside(s1).click(modifiers=["Shift"])
+    assert loc("#multi .member").count() == 2
+    ab, bb = rect(mixed), rect(s1)
+    sweep((ab["left"]+6,ab["top"]+8),(ab["left"]+6,ab["top"]+138),moving=True)
+    shift = rect(mixed)["top"] - ab["top"]
+    assert abs(shift-130) <= 6
+    assert rect(s1)["top"] == bb["top"] + shift
+    assert inside(side+" > button").count() == 1
+    go("index.html")
+    go("Groups.html")
+    assert rect(mixed)["top"] == ab["top"] + shift
+    assert rect(s1)["top"] == bb["top"] + shift
+    assert loc("#multi .member").count() == 0
+    inside(mixed).click(modifiers=["Shift"])
+    inside(s1).click(modifiers=["Shift"])
+    assert loc(".selection-count").inner_text() == "2 selected"
+    command(lambda: page.keyboard.press("Delete"))
+    assert inside(s1).count() == 0 and inside(mixed).count() == 0
+    assert inside(s2).count() == inside(third).count() == inside(side).count() == 1
     assert not errors, errors
     print(
         "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
         "inline editing, Shift+Enter, Ctrl+click, shared bold, scrolling toolbar, presets, outlines, toggles, "
-        "sidebar positions, snap guides, resize handles and exported layout"
+        "sidebar positions, snap guides, resize handles, exported layout, text border selection, "
+        "marquee selection, group moves, cancellation and group deletion"
     )
 
 
