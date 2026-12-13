@@ -103,21 +103,29 @@ def run(page):
     def field(name):
         return props.locator('[name="' + name + '"]')
 
-    def apply():
-        command(props.locator("[type=submit]").click)
+    def type_text(value):
+        editor = inside("[data-ep-editor]")
+        editor.wait_for()
+        page.keyboard.press("Control+a")
+        page.keyboard.insert_text(value)
+        page.keyboard.press("Escape")
 
     def add(kind, text=None, region=None, link=None):
         panel("Add")
-        loc("#elements").get_by_text(kind, exact=True).click()
+        command(loc("#elements").get_by_text(kind, exact=True).click)
         if text:
-            field("label").fill(text)
-        if region:
-            field("target").select_option(label=region)
+            type_text(text)
+        if region and field("target").locator("option:checked").inner_text() != region:
+            command(lambda: field("target").select_option(label=region))
         if link:
-            if kind == "Text box":
-                field("buttonMode").check()
             field("link").select_option(label=link)
-        apply()
+
+    def css(selector, key):
+        return inside(selector).evaluate("(el,key)=>getComputedStyle(el)[key]", key)
+
+    def swatch(name, label):
+        field(name).click()
+        props.locator(".palette-menu:popover-open").get_by_role("button", name=label, exact=True).click()
 
     def rect(css):
         return inside(css).evaluate("el => el.getBoundingClientRect().toJSON()")
@@ -127,6 +135,7 @@ def run(page):
             page.screenshot(path="/tmp/" + name + ".png")
 
     def delete():
+        page.keyboard.press("Escape")
         command(lambda: page.keyboard.press("Delete"))
 
     pull()
@@ -190,13 +199,12 @@ def run(page):
     assert inside(left + " button").count() == 1
     delete()
     inside(left + " a").click()
-    field("label").focus()
+    inside("[data-ep-editor]").wait_for()
     page.keyboard.press("Home")
     page.keyboard.press("Delete")
     assert inside(left + " a").count() == 1
     inside(left + " strong").click()
-    field("side").select_option("right")
-    apply()
+    command(lambda: field("side").select_option("right"))
     assert inside(right + " a").count() == 1 and rect(right)["left"] == rect(main)["right"]
     add("Sidebar", "More")
     add("Button", "Hello", "Main page")
@@ -204,7 +212,6 @@ def run(page):
     panel("Page Style")
     loc("#theme [name=margin]").fill("18")
     loc("#theme [name=gap]").fill("15")
-    command(loc("#theme [type=submit]").click)
     one = main + " [data-editpage-type=button]:first-child"
     two = main + " [data-editpage-type=button]:last-child"
     assert rect(one)["left"] - rect(main)["left"] == 18
@@ -262,7 +269,7 @@ def run(page):
     panel("Repository")
     loc("#token").fill("fake")
     loc("#push").click()
-    page.wait_for_function('document.querySelector("#status").innerText.includes("Pushed")')
+    page.wait_for_function('document.querySelector("#status").dataset.state==="live"')
     assert "sha" not in writes[-1]
     assert 'href="../index.html"' in base64.b64decode(writes[-1]["content"]).decode()
     go("index.html")
@@ -274,42 +281,41 @@ def run(page):
     assert inside(main + " a").count() == 0
     panel("Repository")
     loc("#push").click()
-    page.wait_for_function('document.querySelector("#status").innerText.includes("Pushed")')
+    page.wait_for_function('document.querySelector("#status").dataset.state==="live"')
     saved = base64.b64decode(writes[-1]["content"]).decode()
     assert ORIGINAL in saved and "data-editpage-transient" not in saved and writes[-1]["sha"] == "0"
     go("docs/contact.htm")
     inside("details[data-editpage-id=side] > summary").click()
-    field("label").fill("Earlier draft")
-    apply()
+    type_text("Earlier draft")
+    command(field("bold").click)
     assert inside(left + " button").inner_text() == "Button"
     assert inside(left + " button").evaluate("el=>getComputedStyle(el).position") == "static"
     earlier = inside("[data-editpage-id=old-list] summary")
     earlier.click()
-    for name, value in (("size", "17 px"), ("font", "Georgia"), ("color", "#234567")):
-        assert value in field(name).locator("option:checked").inner_text()
-    field("body").fill("Revised description")
-    apply()
+    assert field("customSize").input_value() == "17"
+    assert field("font").locator("option:checked").inner_text() == "Secondary"
+    assert field("color").evaluate("el=>el.style.backgroundColor") == "rgb(35, 69, 103)"
+    props.get_by_role("button", name="Edit description").click()
+    type_text("Revised description")
+    swatch("stroke", "Page default")
     assert inside("[data-editpage-id=old-list] > div").inner_text() == "Revised description"
     assert earlier.evaluate("el=>getComputedStyle(el).fontWeight") == "400"
     assert earlier.evaluate("el=>getComputedStyle(el).fontSize") == "17px"
-    assert "17 px" in field("size").locator("option:checked").inner_text()
+    assert field("customSize").input_value() == "17"
     assert inside("style[data-editpage-theme]").text_content() == "body{background:#fff}"
     inside(left + " button").click()
-    field("target").select_option(label="Main page")
-    apply()
+    command(lambda: field("target").select_option(label="Main page"))
     assert inside(main + " [data-editpage-id=old]").count() == 1
     add("Header", "Top")
     add("Custom window", region="Main page")
     field("width").fill("1800")
     field("height").fill("1400")
-    apply()
     window = main + " [data-editpage-type=window]"
     assert rect(window)["right"] <= rect(main)["right"] - 24
     inside(main).evaluate("el=>el.scrollTop=400")
     assert rect(header)["top"] == 0
     inside(left + " strong").click()
-    field("label").fill("A longer sidebar title")
-    apply()
+    type_text("A longer sidebar title")
     assert rect(window)["left"] >= rect(left)["right"] + 24
     assert rect(window)["right"] <= rect(main)["right"] - 24
     inside(header + " strong").click()
@@ -326,92 +332,194 @@ def run(page):
     button = left + " > [data-editpage-type=button]"
     toggle = left + " > [data-editpage-type=toggle]"
 
-    def css(selector, key):
-        return inside(selector).evaluate("(el,key)=>getComputedStyle(el)[key]", key)
-
     add("Toggle list", "Projects", "Left sidebar")
     assert css(button, "fontWeight") == css(toggle + " summary", "fontWeight") == "400"
     assert rect(button)["height"] == rect(toggle)["height"]
-    field("body").fill("A & B")
-    apply()
-    assert inside(toggle + " > div").inner_text() == "A & B"
+    assert loc("#status-text").inner_text() == "Editing"
+    assert props.locator('input[name=label], button[type=submit], strong').count() == 0
+    assert loc(".topbar #status").count() == 0
+    assert field("font").locator("option").all_text_contents() == ["Primary", "Secondary", "Custom"]
+    assert field("size").locator("option").all_text_contents() == ["Primary", "Secondary", "Tertiary", "Custom"]
+    assert field("customFont").is_hidden() and field("customSize").is_hidden()
+
+    def finish_motion():
+        page.wait_for_function('''() => document.querySelector("#frame").contentDocument
+            .getAnimations().every(animation=>animation.playState!=="running")''')
+
+    # Plain text, including a literal line break and HTML characters, survives
+    # subsequent toolbar changes and a full round-trip through storage.
+    inside(toggle + " summary").click(modifiers=["Control"])
+    finish_motion()
+    desc = toggle + " [data-editpage-description]"
+    inside(desc).click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("A & B")
+    page.keyboard.press("Shift+Enter")
+    page.keyboard.insert_text("C < D")
+    page.keyboard.press("Control+b")
+    assert field("bold").get_attribute("aria-pressed") == "true"
+    assert css(desc, "fontWeight") == "700"
+    assert css(button, "fontWeight") == "400"
+    page.keyboard.press("Enter")
+    assert inside(desc).text_content() == "A & B\nC < D", inside(desc).text_content()
+    field("bold").click()
     add("Clickable text", "Contact", region="Toggle list", link="docs/contact.htm")
     assert inside(toggle + " a").get_attribute("href") == "docs/contact.htm"
+    finish_motion()
     inside(toggle + " summary").click()
-    field("body").fill("Updated")
-    field("outline").select_option("hide")
-    apply()
-    assert "Updated" in inside(toggle).inner_text()
+    type_text("Toggle list")
+    swatch("stroke", "No outline")
+    assert css(toggle, "borderTopWidth") == "0px"
+    assert inside(desc).text_content() == "A & B\nC < D"
     assert inside(toggle + " a").inner_text() == "Contact"
-    assert css(toggle, "borderTopWidth") == "0px" and css(button, "borderTopWidth") == "1px"
-    field("label").fill("Toggle list")
-    apply()
-    assert inside(toggle + " a").count() == 1
     inside(button).click()
-    field("outline").select_option("show")
-    apply()
+    swatch("stroke", "Tertiary")
+    assert css(button, "borderTopColor") == "rgb(52, 91, 168)"
     add("Text box", "Home", "Main page")
     field("link").select_option(label="index.html")
-    assert field("buttonMode").is_checked()
-    apply()
     assert inside(main + " a").get_attribute("href") == "index.html"
-    field("buttonMode").uncheck()
-    apply()
+    field("link").select_option(label="No link")
     assert inside(main + " p").inner_text() == "Home"
+    swatch("bg", "Tertiary")
+    assert css(main + " p", "backgroundColor") == "rgb(52, 91, 168)"
+    swatch("bg", "Transparent")
+    assert css(main + " p", "backgroundColor") == "rgba(0, 0, 0, 0)"
+
+    # Horizontal toolbar, popover and transparent/colour options.
     add("Button", "About Me", "Left sidebar")
+    inside(left + " > [data-editpage-type=button]:last-child [data-editpage-text]").click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("About")
+    page.keyboard.press("Control+b")
+    page.keyboard.type(" Me")
+    page.keyboard.press("Control+b")
+    page.keyboard.press("Escape")
     about = left + " > [data-editpage-type=button]:last-child"
     button = left + " > [data-editpage-type=button]:first-of-type"
-    assert field("size").evaluate("el=>el.tagName") == "SELECT"
+    assert inside(about).inner_text() == "About Me"
+    page.set_viewport_size({"width": 860, "height": 720})
+    top = loc("#frame").bounding_box()["y"]
+    assert top == 62
+    field("font").select_option("custom")
+    field("customFont").select_option(label="Verdana")
+    field("size").select_option("custom")
+    field("customSize").fill("21")
+    assert props.evaluate("el => el.scrollWidth > el.clientWidth && el.scrollHeight <= el.clientHeight")
+    props.evaluate("el=>el.scrollLeft=0")
+    props.dispatch_event("wheel", {"deltaY": 78})
+    assert props.evaluate("el=>el.scrollLeft") > 0
+    field("color").click()
+    menu = props.locator(".palette-menu:popover-open")
+    assert menu.bounding_box()["y"] >= top - 4
+    assert loc("#frame").bounding_box()["y"] == top
+    shot("palette")
+    field("colorCustom").fill("#114477")
+    page.keyboard.press("Escape")
+    assert css(about, "fontSize") == "21px" and css(about, "fontFamily").startswith("Verdana")
+    assert css(about, "color") == "rgb(17, 68, 119)"
+    page.set_viewport_size({"width": 1440, "height": 920})
     panel("Page Style")
     loc("#theme [name=outlines]").uncheck()
+    assert css(about, "borderTopWidth") == "0px"
+    assert css(button, "borderTopWidth") == "1px"
+    for selector in [button, main + " p", toggle + " summary"]:
+        inside(selector).click()
+        field("font").select_option(label="Secondary")
+        field("size").select_option(label="Tertiary")
+        swatch("color", "Tertiary")
+        field("bold").click()
+        assert css(selector, "fontFamily").startswith("Georgia")
+        assert css(selector, "fontSize") == "24px"
+        assert css(selector, "fontWeight") == "700"
+    loc("#sizes [aria-label='Tertiary size']").fill("22")
+    loc("#swatches [aria-label='Tertiary colour']").fill("#437256")
+    loc("#fonts [aria-label='Secondary font']").select_option(label="Arial")
+    shot("presets")
+    go("index.html")
+    go("design.html")
+    for selector in [button, main + " p", toggle + " summary"]:
+        assert css(selector + " [data-editpage-text]", "fontFamily").startswith("Arial")
+        assert css(selector, "fontSize") == "22px"
+        assert css(selector, "color") == "rgb(67, 114, 86)"
+        assert css(selector, "fontWeight") == "700"
+    assert css(about, "fontSize") == "21px" and css(about, "color") == "rgb(17, 68, 119)"
+    assert css(button, "borderTopColor") == "rgb(67, 114, 86)"
+    assert css(toggle, "borderTopWidth") == "0px"
+    assert inside(desc).text_content() == "A & B\nC < D"
+    assert loc("#status-text").inner_text() == "Preview"
+    loc("#home").click()
+    assert loc("#status-text").is_hidden()
+    loc("#status").hover()
+    assert loc("#status-text").is_visible()
+    assert loc("#pages [aria-current]").evaluate("el=>getComputedStyle(el,'::before').backgroundColor") == "rgb(0, 0, 0)"
+    inside(toggle + " summary").click(modifiers=["Control"])
+    finish_motion()
+    assert inside(toggle + " a").is_visible() and css(toggle + " a", "fontWeight") == "400"
+    command(lambda: inside(toggle + " a").click(modifiers=["Control"]))
+    assert loc("#pages [aria-current]").get_attribute("data-path") == "docs/contact.htm"
+    assert loc("#select").is_checked()
+
+    go("design.html")
+    add("Header", "My site")
+    field("bold").click()
+    assert css(header + " [data-editpage-text]", "fontWeight") == "400"
+    add("Toolbar", "Start", "Header", "index.html")
+    nav = header + " nav"
+    assert inside(nav + " a").inner_text() == "Start"
+    inside(nav + " button").click()
+    type_text("About us")
+    field("link").select_option(label="docs/About-us.html")
+    field("bold").click()
+    assert inside(nav + " a").all_inner_texts() == ["Start", "About us"]
+    assert css(nav + " a:first-child [data-editpage-text]", "fontWeight") == "700"
+    props.get_by_role("button", name="Add item").click()
+    type_text("More")
+    assert inside(nav + " button").inner_text() == "More"
+    props.get_by_role("button", name="Remove item").click()
+    assert inside(nav + " button").count() == 0
+    inside(left + " strong").click()
+    field("bold").click()
+    assert css(left + " strong [data-editpage-text]", "fontWeight") == "400"
+    assert css(button, "fontWeight") == "700"
+    props.get_by_role("button", name="Edit description").click()
+    type_text("Sidebar contents")
+    panel("Page Style")
     loc("#add-font").click()
     loc("#fonts .preset").last.locator("input").fill("Display")
     loc("#fonts .preset").last.locator("select").select_option(label="Georgia")
-    loc("#add-size").click()
-    loc("#sizes .preset").last.locator("input[type=text]").fill("Menu")
-    loc("#sizes .preset").last.locator("input[type=number]").fill("19")
-    loc("#add-colour").click()
-    loc("#swatches .preset").last.locator("input[type=text]").fill("Ocean")
-    loc("#swatches .preset").last.locator("input[type=color]").fill("#114477")
-    command(loc("#theme [type=submit]").click)
-    assert css(about, "borderTopWidth") == "0px"
-    assert css(button, "borderTopWidth") == "1px"
-    for selector in [about, main + " p", toggle + " summary"]:
-        inside(selector).click()
-        for name in ("font", "size", "color"):
-            select = field(name)
-            assert select.evaluate("el=>el.tagName") == "SELECT"
-            select.select_option(index=select.locator("option").count() - 1)
-        apply()
-        assert css(selector, "fontFamily").startswith("Georgia")
-        assert css(selector, "fontSize") == "19px"
-        assert css(selector, "color") == "rgb(17, 68, 119)"
-    shot("presets")
-    loc("#sizes .preset").last.locator("input[type=number]").fill("22")
-    loc("#swatches .preset").last.locator("input[type=color]").fill("#437256")
-    loc("#fonts .preset").last.locator("select").select_option(label="Arial")
-    loc("#sizes .preset").nth(1).locator("button").click()
-    command(loc("#theme [type=submit]").click)
-    go("index.html")
-    go("design.html")
-    for selector in [about, main + " p", toggle + " summary"]:
-        assert css(selector, "fontFamily").startswith("Arial")
-        assert css(selector, "fontSize") == "22px"
-        assert css(selector, "color") == "rgb(67, 114, 86)"
-    assert css(button, "fontSize") != "22px"
-    assert css(toggle, "borderTopWidth") == "0px"
+    field("font").select_option("custom")
+    field("fontPreset").select_option(label="Display")
+    assert css(left + " strong", "fontFamily").startswith("Georgia")
+    loc("#fonts .preset").last.locator("select").select_option(label="Verdana")
+    assert css(left + " strong", "fontFamily").startswith("Verdana")
+    assert inside(left + " > div").inner_text() == "Sidebar contents"
     panel("Preview Settings")
     loc("#select").uncheck()
     inside(toggle + " summary").click()
     assert inside(toggle + " a").is_visible()
-    page.wait_for_function('''() => document.querySelector("#frame").contentDocument
-        .getAnimations().every(animation=>animation.playState!=="running")''')
+    finish_motion()
     command(inside(toggle + " a").click)
     assert loc("#pages [aria-current]").get_attribute("data-path") == "docs/contact.htm"
+    go("design.html")
+    panel("Repository")
+    loc("#push").click()
+    page.wait_for_function('document.querySelector("#status").dataset.state==="live"')
+    result = base64.b64decode(writes[-1]["content"]).decode()
+    assert "contenteditable" not in result and "data-ep-editor" not in result
+    assert "A &amp; B\nC &lt; D" in result
+    exported = page.context.new_page()
+    exported.set_content(result)
+    assert exported.locator("[data-ep-editor], [contenteditable]").count() == 0
+    assert exported.locator(desc).text_content() == "A & B\nC < D"
+    assert exported.locator(button).evaluate("el=>getComputedStyle(el).fontWeight") == "700"
+    assert exported.locator(toggle + " a").get_attribute("href") == "docs/contact.htm"
+    exported.locator(toggle + " summary").click()
+    assert exported.locator(toggle + " a").is_visible()
+    exported.close()
     assert not errors, errors
     print(
         "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
-        "presets, outlines and toggle lists"
+        "inline editing, Shift+Enter, Ctrl+click, shared bold, scrolling toolbar, presets, outlines and toggles"
     )
 
 
@@ -420,11 +528,12 @@ if __name__ == "__main__":
         base = f"http://127.0.0.1:{server.server_port}/"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM"))
-        page = browser.new_page(viewport={"width": 1440, "height": 920})
+        context = browser.new_context(viewport={"width": 1440, "height": 920})
+        page = context.new_page()
         try:
             run(page)
         except Exception:
-            print("status:", page.locator("#status").text_content(), "errors:", errors)
+            print("feedback:", page.locator("#feedback").text_content(), "errors:", errors)
             if os.getenv("EDITPAGE_SHOTS"):
                 page.screenshot(path="/tmp/failure.png")
             raise

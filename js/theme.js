@@ -1,13 +1,13 @@
-// Only Page Style edits values. Elements remember preset IDs so renaming a
+// Page Style owns shared values. Elements remember preset IDs so renaming a
 // preset or removing its neighbour never changes which one they use.
-const families = [
+export const families = [
   'system-ui, sans-serif','Arial, sans-serif','Georgia, serif','monospace',
   'Verdana, sans-serif','Tahoma, sans-serif','Trebuchet MS, sans-serif',
   'Times New Roman, serif','Courier New, monospace'
 ];
 const preset = (id,name,value) => ({id,name,value});
 const initial = {
-  fonts:[preset('page','Page',families[0])],
+  fonts:[preset('page','Page',families[0]),preset('secondary','Alternate',families[2])],
   sizes:[preset('body','Body',15),preset('small','Small',13),preset('heading','Heading',24)],
   colors:[preset('text','Text','#202433'),preset('surface','Surface','#ffffff'),preset('accent','Accent','#345ba8')],
   background:'#ffffff',outlines:true,primary:6,secondary:3,margin:24,gap:12
@@ -19,7 +19,11 @@ const valid = {
   colors:value=>typeof value==='string' && hex.test(value)
 };
 const lengths=['primary','secondary','margin','gap'];
-const groups={font:'fonts',size:'sizes',color:'colors',bg:'colors'};
+export const groups={font:'fonts',size:'sizes',color:'colors',bg:'colors',stroke:'colors'};
+export const roles=['Primary','Secondary','Tertiary'];
+export const roleCount=group=>group==='fonts'?2:3;
+const outlinedTypes=['button','toggle','toolbar','window','image','header','sidebar'];
+export const defaultOutline=(type,theme)=>theme.outlines || !['button','toggle','toolbar'].includes(type);
 const themeTag=/<style data-editpage-theme="([^"]*)">([^<]*)<\/style>/;
 
 function clean(value={}) {
@@ -44,14 +48,20 @@ function clean(value={}) {
       const name=String(entry?.name||'').trim().slice(0,32) || fallback?.name || 'Preset '+(i+1);
       list.push(preset(id,name,raw));
     });
-    theme[group]=list.length ? list : initial[group].map(item=>({...item}));
+    for(const item of initial[group]) {
+      if(list.length >= roleCount(group)) break;
+      if (!list.some(p=>p.id===item.id)) list.push({...item});
+    }
+    theme[group]=list;
   }
   return theme;
 }
 
 function fields(type) {
-  if(type==='image' || type==='window') return ['bg'];
-  return type==='text' ? ['font','size','color'] : ['font','size','color','bg'];
+  const keys=type==='image' || type==='window' ? [] : ['font','size','color'];
+  keys.push('bg');
+  if(outlinedTypes.includes(type)) keys.push('stroke');
+  return keys;
 }
 
 function importLegacyPresets(theme,source) {
@@ -82,14 +92,16 @@ export function readTheme(source,fallback) {
   importLegacyPresets(theme,source);
   return theme;
 }
+export function themeCSS(t) {
+  return `:root{--ep-primary:${t.primary}px;--ep-secondary:${t.secondary}px;--ep-margin:${t.margin}px;--ep-gap:${t.gap}px;--ep-font:${t.fonts[0].value}}`+
+    `body{font-family:var(--ep-font);background-color:${t.background}}`;
+}
 export function writeTheme(source, values, captureOnly=false) {
   // Keep preset IDs local to each page, even before the user applies a style.
   // Capturing presets must not change the imported document's body styling.
   if(captureOnly && !source.includes('data-editpage-options')) return source;
   const t=clean(values);
-  const css=captureOnly ? (source.match(themeTag)?.[2] || '') :
-    `:root{--ep-primary:${t.primary}px;--ep-secondary:${t.secondary}px;--ep-margin:${t.margin}px;--ep-gap:${t.gap}px;--ep-font:${t.fonts[0].value}}`+
-    `body{font-family:var(--ep-font);background-color:${t.background}}`;
+  const css=captureOnly ? (source.match(themeTag)?.[2] || '') : themeCSS(t);
   const tag='<style data-editpage-theme="'+encodeURIComponent(JSON.stringify(t))+'">'+css+'</style>';
   if(themeTag.test(source))return source.replace(themeTag,()=>tag);
   const end=source.search(/<\/head\s*>/i);
@@ -107,6 +119,7 @@ export function choices(theme,type,options) {
   for(const key of fields(type)) {
     const list=theme[groups[key]];
     const chosen=options.presets?.[key];
+    if(chosen==='custom' || (key==='stroke' && !chosen)) {ids[key]='custom';continue;}
     const match=chosen ? list.find(item=>item.id===chosen) :
       key==='font' && options.pageFont ? list[0] : list.find(item=>String(item.value)===String(options[key]));
     ids[key]=(match || defaultPreset(theme,type,key)).id;
@@ -116,23 +129,23 @@ export function choices(theme,type,options) {
 export function styledOptions(theme,type,options,ids) {
   const result={...options,presets:{}};
   for(const key of fields(type)) {
-    const item=theme[groups[key]].find(p=>p.id===ids[key]) || defaultPreset(theme,type,key);
+    const group=groups[key];
+    const custom=key==='size'?Number(options.size):options[key] ?? (key==='stroke'?'#d5d9e2':null);
+    if(ids[key]==='custom' && valid[group](custom)) {
+      result.presets[key]='custom';
+      result[key]=custom;
+      continue;
+    }
+    const item=theme[group].find(p=>p.id===ids[key]) || defaultPreset(theme,type,key);
     result.presets[key]=item.id;
     result[key]=item.value;
   }
   result.pageFont=result.presets.font===theme.fonts[0].id;
-  if(['button','toggle','toolbar'].includes(type)) {
-    result.outlined=options.outline==='show' || (options.outline!=='hide' && theme.outlines);
+  if(outlinedTypes.includes(type)) {
+    result.outlined=options.outline==='show' || (options.outline!=='hide' && defaultOutline(type,theme));
   }
   return result;
 }
-export function presetMenu(input,theme,key) {
-  for(const item of theme[groups[key]]) {
-    const value=key==='font'?item.value.split(',')[0]:key==='size'?item.value+' px':item.value;
-    input.add(new Option(item.name+' · '+value,item.id));
-  }
-}
-
 export function themeControls(form, save) {
   const f=form.elements;
   const lists={
@@ -160,10 +173,14 @@ export function themeControls(form, save) {
     remove.type='button'; remove.textContent='×';
     remove.setAttribute('aria-label','Remove '+label.toLowerCase()+' preset');
     remove.title='Remove preset and use the default for affected elements';
-    remove.onclick=()=>row.remove();
+    remove.onclick=()=>{row.remove();commit();};
+    const index=list.childElementCount, builtIn=index<roleCount(group);
+    if(builtIn) {
+      name.value=roles[index]; name.readOnly=true;
+      input.setAttribute('aria-label',roles[index]+' '+label.toLowerCase());
+    }
     row.append(name,input,remove);
-    // Keep the base preset available as the fallback for each group.
-    remove.hidden=!list.childElementCount;
+    remove.hidden=builtIn;
     list.append(row);
     return name;
   }
@@ -171,11 +188,11 @@ export function themeControls(form, save) {
     form.querySelector('#add-'+id).onclick=()=>{
       const value=group==='fonts'?families[1]:group==='sizes'?18:'#808080';
       const name=append(group,preset(crypto.randomUUID(),labels[group]+' '+(lists[group].childElementCount+1),value));
-      name.focus();name.select();
+      name.focus();name.select();commit();
     };
   }
-  form.onsubmit=e=>{
-    e.preventDefault();
+  function commit(){
+    if(!form.checkValidity()) return;
     const values={background:f.background.value,outlines:f.outlines.checked};
     for(const key of lengths) values[key]=f[key].valueAsNumber;
     for(const [group,list] of Object.entries(lists)) {
@@ -185,7 +202,9 @@ export function themeControls(form, save) {
       });
     }
     save(clean(values));
-  };
+  }
+  form.onsubmit=e=>e.preventDefault();
+  form.addEventListener('input',commit);
   return values=>{
     for(const key of [...lengths,'background']) f[key].value=values[key];
     f.outlines.checked=values.outlines;

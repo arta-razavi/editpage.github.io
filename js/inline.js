@@ -1,0 +1,112 @@
+import {labels, linkedText} from './components.js?v=inline1';
+
+export const editingCSS=`
+[data-editpage-id] {touch-action:none;user-select:none;cursor:pointer}
+[data-editpage-text] {cursor:text}
+[data-editpage-text]:empty {display:inline-block;min-width:1ch;min-height:1.4em}
+[data-editpage-text]:empty::before {content:attr(data-placeholder);opacity:.5}
+[data-ep-editor] {user-select:text!important;white-space:pre-wrap;display:inline-block;min-width:1ch;
+  min-height:1.4em;max-width:100%;outline:none;cursor:text;vertical-align:top}
+`;
+export const settings=el=>JSON.parse(el.dataset.editpageOptions);
+export function labelIndex(el,target) {
+  return el?.dataset.editpageType==='toolbar' ?
+    Math.max(0,[...el.children].indexOf(target.closest('button,a'))) : 0;
+}
+
+// Support earlier drafts without wrapping a container's children in an editor.
+// Only the text slot is editable, never the region, list or nested controls.
+function slotFor(el,target,index,field) {
+  const doc=el.ownerDocument,type=el.dataset.editpageType;
+  const clicked=target?.closest('[data-editpage-text]');
+  if(clicked) return clicked;
+  let host=el;
+  if(type==='toolbar') host=el.children[index];
+  else if(type==='header'||type==='sidebar') {
+    if(el.matches('details')) host=el.querySelector('summary');
+    else {
+      const body=el.querySelector(':scope > div:not([data-editpage-id])');
+      if(field==='body'||body?.contains(target)) {
+        host=body || doc.createElement('div');
+        if(!body) el.insertBefore(host,el.querySelector(':scope > [data-editpage-id]'));
+        field='body';
+      } else {
+        host=el.querySelector(':scope > strong') || doc.createElement('strong');
+        if(!host.parentElement) el.prepend(host);
+      }
+    }
+  } else if(type==='toggle') {
+    const body=el.querySelector(':scope > div');
+    if(field==='body'||body?.contains(target)) {host=body;field='body';}
+    else host=el.querySelector(':scope > summary');
+  } else if(!['button','text'].includes(type)) return;
+  if(!host) return;
+  let slot=host.querySelector(':scope > [data-editpage-text],:scope > [data-editpage-description]');
+  if(!slot) {
+    slot=doc.createElement('span');
+    while(host.firstChild && !host.firstChild.matches?.('[data-editpage-id]')) slot.append(host.firstChild);
+    host.prepend(slot);
+  }
+  slot.dataset.editpageText=field;
+  return slot;
+}
+
+export function editText(el,{target,point,index=0,field='label',selectAll=false,save,redraw}) {
+  const slot=slotFor(el,target,index,field);
+  if(!slot || slot.isContentEditable) return;
+  const doc=el.ownerDocument, type=el.dataset.editpageType;
+  field=slot.dataset.editpageText;
+  const autoLink=(type==='text' && el.matches('p')) || ['sidebar','header'].includes(type) || field==='body';
+  const content=slot.textContent;
+  slot.textContent=content;
+  slot.contentEditable='plaintext-only';
+  slot.dataset.epEditor='';
+  slot.setAttribute('role','textbox');
+  slot.setAttribute('aria-label',field==='body'?'Description':'Text');
+  slot.setAttribute('aria-multiline','true');
+  slot.focus({preventScroll:true});
+  const selection=doc.getSelection();
+  const range=doc.createRange();
+  range.selectNodeContents(slot);
+  if(!selectAll) {
+    range.collapse(false);
+    const caret=point && (doc.caretPositionFromPoint?.(point.clientX,point.clientY) ||
+      doc.caretRangeFromPoint?.(point.clientX,point.clientY));
+    const node=caret?.offsetNode || caret?.startContainer;
+    if(node && slot.contains(node)) {
+      range.setStart(node,caret.offset ?? caret.startOffset);
+      range.collapse(true);
+    }
+  }
+  selection.removeAllRanges();
+  selection.addRange(range);
+  slot.oninput=()=>{
+    const o=settings(el), value=slot.textContent;
+    if(type==='toolbar') {
+      o.labels=labels(o);o.labels[index]=value;
+      o.label=o.labels.join(' | ');
+    } else o[field]=value;
+    save(o);
+  };
+  slot.onkeydown=e=>{
+    if(e.isComposing || (e.key!=='Enter' && e.key!=='Escape')) return;
+    e.preventDefault();
+    if(e.key==='Enter' && e.shiftKey) doc.execCommand('insertText',false,'\n');
+    else slot.blur();
+  };
+  slot.onblur=()=>{
+    slot.oninput=slot.onkeydown=slot.onblur=null;
+    const value=slot.textContent;
+    for(const name of ['contenteditable','data-ep-editor','role','aria-label','aria-multiline']) slot.removeAttribute(name);
+    slot.replaceChildren();
+    if(autoLink) linkedText(slot,value);
+    else slot.textContent=value;
+    if(!value) slot.dataset.placeholder=field==='body'?'Description':'Text';
+    if(!value && (field==='body'||type==='header'||type==='sidebar')) {
+      if(type==='toggle') slot.remove();
+      else if(slot.parentElement.matches('strong,div')) slot.parentElement.remove();
+    }
+    redraw();
+  };
+  redraw();
+}

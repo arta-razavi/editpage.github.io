@@ -1,9 +1,11 @@
+import {toolbar} from './toolbar.js?v=inline1';
+import {editText, editingCSS, labelIndex, settings} from './inline.js?v=inline1';
 import {starterFiles,pushStarter} from './starter.js';
-import {choices, presetMenu, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=presets1';
-import {enableMovement, dropAt} from './move.js?v=presets1';
-import {component, names, disclosureCSS} from './components.js?v=presets1';
-import {container, editable, findItem, parentId, structural, restyleLayout, updateLayout} from './layout.js?v=presets1';
-import {blankPage, folder, isHtml, pageLink, pagePath, restorePages} from './pages.js?v=presets1';
+import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=inline1';
+import {enableMovement, dropAt} from './move.js?v=inline1';
+import {labels, restyle, names, disclosureCSS} from './components.js?v=inline1';
+import {container, editable, findItem, parentId, structural, restyleItems, restyleLayout, updateLayout} from './layout.js?v=inline1';
+import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=inline1';
 
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -13,7 +15,23 @@ let showingPublished = false;
 let readyTimer;
 let connectedDocument;
 const frame = $('#frame'), hov = $('#hov'), pick = $('#pick');
-const say = (msg, bad) => { const el = $('#status'); el.textContent = msg; el.classList.toggle('bad', !!bad); };
+let feedbackTimer;
+function say(msg,bad=false) {
+  const el=$('#feedback');
+  el.textContent=msg;el.hidden=!msg;
+  el.classList.toggle('bad',bad);
+  clearTimeout(feedbackTimer);
+  feedbackTimer=setTimeout(()=>el.hidden=true,bad?8000:3500);
+}
+function statusDot() {
+  const dot=$('#status');
+  dot.hidden=!S.page;
+  const state=S.sel?'Editing':draft(S.page)?'Preview':'Live';
+  if(dot.dataset.state===state.toLowerCase()) return;
+  dot.dataset.state=state.toLowerCase();
+  $('#status-text').textContent=state;
+  dot.setAttribute('aria-label',state);
+}
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 sessionStorage.removeItem('ep-token'); // v0 stored it; it now lives in memory only
 
@@ -98,10 +116,10 @@ function openPublished() {
   frame.src = publishedUrl;
   frame.hidden = false;
   $('#empty').hidden = true;
-  say('Published preview');
+  statusDot();
 }
 
-async function open(path) {
+async function open(path,hash='') {
   try { await swReady; } catch (e) { return say(e.message, true); }
   clearTool();
   showingPublished = false;
@@ -111,14 +129,14 @@ async function open(path) {
   S.page = path; mark();
   await loadTheme(path);
   if(S.page!==path)return;
-  say('Loading ' + path + '...');
+  say('');
   const previewURL = new URL(`__p/${S.sid}.0/${enc(path)}`, document.baseURI).href;
   const previousDocument = frame.contentDocument;
   clearInterval(readyTimer);
-  frame.src = previewURL;
+  frame.src = previewURL+hash;
   readyTimer = setInterval(() => {
     const doc = frame.contentDocument;
-    if (doc && doc !== previousDocument && doc.URL === previewURL && doc.readyState !== 'loading') connectPreview();
+    if (doc && doc !== previousDocument && doc.URL === previewURL+hash && doc.readyState !== 'loading') connectPreview();
   }, 120);
   frame.hidden = false;
   $('#empty').hidden = true;
@@ -127,9 +145,7 @@ async function open(path) {
 function mark() {
   $('#export').disabled = !draft(S.page);
   $('#push').disabled = !draft(S.page);
-  for (const button of document.querySelectorAll('#pages button')) {
-    button.querySelector('small').textContent = draft(button.dataset.path) ? 'Draft' : '';
-  }
+  statusDot();
   document.querySelectorAll('#tree button,#pages button').forEach((b) => (b.dataset.path === S.page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 }
 
@@ -153,9 +169,11 @@ function redraw() {
   place(pick,S.sel);
   hov.hidden=true;
 }
-function selectItem(el) {
+function selectItem(el,index=0) {
   S.sel=el;
-  if (el) editSelection(el);
+  selectedIndex=index;
+  statusDot();
+  if (el) editSelection(el,index);
   else clearTool();
   redraw();
 }
@@ -180,7 +198,7 @@ function connectPreview() {
   connectedDocument = doc;
   const movementStyles=doc.createElement('style');
   movementStyles.dataset.editpageTransient='';
-  movementStyles.textContent='[data-editpage-id] {touch-action:none;user-select:none;cursor:pointer}';
+  movementStyles.textContent=editingCSS;
   doc.head.append(movementStyles);
   movementStyles.disabled=!$('#select').checked;
   const rest = decodeURIComponent(frame.contentWindow.location.pathname.slice(base.length));
@@ -189,7 +207,7 @@ function connectPreview() {
   S.page = !page || page.endsWith('/') ? page + 'index.html' : page;
   selectItem(null); mark();
   if(previous!==S.page) loadTheme(S.page).catch(err=>say(err.message,true));
-  say((draft(S.page) ? 'Local draft · ' : '') + S.page);
+  say('');
   doc.addEventListener('keydown',deleteSelected);
   doc.addEventListener('mouseover', (e) => place(hov, editable(e.target)), true);
   doc.addEventListener('mouseleave', () => { hov.hidden = true; });
@@ -200,14 +218,51 @@ function connectPreview() {
     guide:drop=>outline(hov,drop?.guide),
     save:(el,drop)=>saveLayout({...drop,id:el.dataset.editpageId,move:true})
   });
+  doc.addEventListener('keydown',boldShortcut);
   doc.addEventListener('click', (e) => {
     if (!$('#select').checked) return;
+    if (e.ctrlKey || e.metaKey) {
+      const link=e.target.closest('a[href]'),summary=e.target.closest('summary');
+      if(link) {
+        e.preventDefault();
+        follow(link);
+      } else if(summary?.parentElement.matches('details')) {
+        e.preventDefault();
+        summary.parentElement.open=!summary.parentElement.open;
+        redraw();
+      }
+      return;
+    }
     e.preventDefault(); e.stopPropagation();
+    if(e.target.isContentEditable) return;
     const el=editable(e.target);
-    if (el?.dataset.editpageType==='toggle' && e.target.closest('summary')) el.open=!el.open;
-    selectItem(el);
+    const index=labelIndex(el,e.target);
+    selectItem(el,index);
+    if(!el) return;
+    const type=el.dataset.editpageType;
+    if(type==='toggle' && e.target.closest('summary')) el.open=true;
+    const onLabel=e.target!==el || !el.querySelector('[data-editpage-text]');
+    if(onLabel || type==='text' || (structural(type) && !el.querySelector(':scope > strong'))) {
+      beginTyping(el,{target:e.target,point:e});
+    }
+    redraw();
   }, true);
   restoreSelection();
+}
+function follow(link) {
+  try {
+    const url=new URL(link.href);
+    const preview=new URL('__p/'+S.sid+'.0/',document.baseURI).href;
+    if(url.href.startsWith(preview)) {
+      const path=decodeURIComponent(url.href.slice(preview.length).split(/[?#]/)[0]);
+      if(path===S.page && url.hash) {
+        link.ownerDocument.getElementById(decodeURIComponent(url.hash.slice(1)))?.scrollIntoView();
+      } else if(S.entries.has(path) && isHtml(path)) open(path,url.hash);
+      else say('This page is missing from the repository.',true);
+    } else if(['https:','http:','mailto:','tel:'].includes(url.protocol)) {
+      window.open(url.href,'_blank','noopener,noreferrer');
+    }
+  } catch {say('Could not open that link.',true);}
 }
 frame.addEventListener('load',connectPreview);
 new ResizeObserver(redraw).observe(frame);
@@ -265,7 +320,7 @@ function renderTree() {
       li.append(b);
       const row=document.createElement('li');
       const pageButton=b.cloneNode(false);
-      pageButton.append(n.path,document.createElement('small'));
+      pageButton.textContent=n.path;
       pageButton.onclick=()=>{showPageForm(false);b.click();};
       row.append(pageButton);
       pages.append(row);
@@ -349,24 +404,44 @@ panels.forEach(panel=>{
   });
 });
 $('#home').onclick=()=>{
-  panels.forEach(panel=>panel.open=false); clearTool(); S.sel=null;
+  panels.forEach(panel=>panel.open=false); selectItem(null);
   hov.hidden=pick.hidden=true;
 };
 const themeForm=$('#theme');
 const repoThemeKey=()=>JSON.stringify(['EditPage style',S.owner,S.repo,S.branch]);
 let pageTheme=readTheme('');
-const showTheme=themeControls(themeForm,async values=>{
+function sourceText() {
+  const saved=draft(S.page);
+  if(saved) return saved;
+  const original=S.cache.get(S.page);
+  if(!original) throw Error('Could not read this page. Pull the repository and try again.');
+  return new TextDecoder().decode(original);
+}
+function storeDraft(html) {
+  localStorage.setItem(draftKey(S.page),html);
+  if($('#export').disabled) mark();
+  else statusDot();
+}
+const showTheme=themeControls(themeForm,values=>{
   if(!S.page)return say('Pull a repository and open an HTML page first.',true);
-  const page=S.page,key=draftKey(page);
   try {
-    const raw=await bytes(page);
-    if(!raw || key!==draftKey(S.page))return;
-    const source=new TextDecoder().decode(raw);
-    const html=writeTheme(restyleLayout(source,pageTheme,values),values);
-    localStorage.setItem(key,html);
+    const source=sourceText(),previous=pageTheme;
+    const html=writeTheme(restyleLayout(source,previous,values),values);
+    storeDraft(html);
+    pageTheme=values;
     localStorage.setItem(repoThemeKey(),JSON.stringify(values));
-    pendingSelection=S.sel?.dataset.editpageId;
-    await open(page);
+    const doc=frame.contentDocument;
+    if(!doc || showingPublished || requiresMigration(doc)) return open(S.page);
+    let sheet=doc.querySelector('style[data-editpage-theme]');
+    if(!sheet) {
+      sheet=doc.createElement('style');
+      sheet.dataset.editpageTheme='';
+      doc.head.append(sheet);
+    }
+    sheet.textContent=themeCSS(values);
+    restyleItems(doc,previous,values);
+    if(S.sel) editSelection(S.sel,selectedIndex);
+    redraw();
   } catch(error){say(error.message,true);}
 });
 showTheme(pageTheme);
@@ -377,162 +452,116 @@ async function loadTheme(page) {
   pageTheme=readTheme(raw?new TextDecoder().decode(raw):'',localStorage.getItem(repoThemeKey()));
   showTheme(pageTheme);
 }
-let pendingSelection=null, expandToggle=false;
-async function saveLayout(change) {
-  const page=S.page, key=draftKey(page);
+function requiresMigration(doc) {
+  return doc.querySelector('[data-editpage-id]') && !doc.querySelector('[data-editpage-layout]');
+}
+
+let pendingSelection,selectedIndex=0;
+function saveLayout(change,{typing=false}={}) {
   try {
-    const raw=await bytes(page);
-    if(key!==draftKey(S.page)) return;
-    if(!raw) throw Error('Could not read this page. Pull the repository and try again.');
-    const result=updateLayout(new TextDecoder().decode(raw),change);
-    localStorage.setItem(key,writeTheme(result.source,pageTheme,true));
+    const result=updateLayout(sourceText(),change);
+    storeDraft(writeTheme(result.source,pageTheme,true));
     $('#select').checked=true;
-    pendingSelection=result.id;
-    expandToggle=change.type==='toggle' && !!change.id;
-    await open(page);
-  } catch (error) {say(error.message,true);}
+    const doc=frame.contentDocument,el=S.sel;
+    // Keep the iframe, selection, scroll position and undo history while typing.
+    const samePlace=change.id && result.element && el?.dataset.editpageId===change.id &&
+      parentId(el)===change.target && el.dataset.editpageRegion===result.element.dataset.editpageRegion;
+    if(typing || (samePlace && !requiresMigration(doc))) {
+      if(typing || el.querySelector('[data-ep-editor]') && settings(el).bold!==change.options.bold) {
+        el.dataset.editpageOptions=JSON.stringify(change.options);
+        if(!typing) restyle(el,change.type,change.options);
+      } else {
+        const next=doc.importNode(result.element,true);
+        for(const list of [el,...el.querySelectorAll('details[open]')]) {
+          if(list.open) (list===el ? next : findItem(next,list.dataset.editpageId))?.setAttribute('open','');
+        }
+        const {scrollLeft,scrollTop}=el;
+        el.replaceWith(next);
+        next.scrollTo(scrollLeft,scrollTop);
+        S.sel=next;
+      }
+      redraw();
+    } else {
+      pendingSelection={id:result.id,focus:!change.id,index:change.id?selectedIndex:0};
+      open(S.page);
+    }
+    return true;
+  } catch (error) {say(error.message,true);return false;}
 }
 function restoreSelection(){
-  const el=findItem(frame.contentDocument,pendingSelection);
+  const pending=pendingSelection;
   pendingSelection=null;
-  if (el && expandToggle && el.matches('details')) el.open=true;
-  expandToggle=false;
+  const el=findItem(frame.contentDocument,pending?.id);
   if (!el) return;
   for(let parent=el.parentElement;parent;parent=parent.parentElement) {
     if(parent.matches('details')) parent.open=true;
   }
-  selectItem(el);
+  selectItem(el,pending.index);
   el.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(pending.focus) beginTyping(el,{selectAll:true});
   redraw();
 }
 
-const properties = $('#properties');
-const bar=component('toolbar',{label:'',bg:'#ffffff'});
-bar.className='property-bar';
-bar.setAttribute('aria-label','Editing controls');
-$('.topbar').append(bar);
-bar.replaceChildren(properties,$('#status'));
-let tool = null;
-const title = document.createElement('strong');
-const fieldLabels = {label:'Text',font:'Font',size:'Size',outline:'Outline',color:'Text colour',bg:'Background',width:'Width (px)',height:'Height (px)',href:'Destination',src:'Image URL or path',body:'Contents',buttonMode:'Clickable text',side:'Side',target:'Region',link:'Link to'};
+const properties=$('#properties');
+properties.addEventListener('wheel',event=>{
+  if(event.ctrlKey || event.shiftKey || event.deltaX || event.target.closest('.palette-menu') ||
+    properties.scrollWidth<=properties.clientWidth) return;
+  properties.scrollLeft+=event.deltaY;
+  event.preventDefault();
+},{passive:false});
 function clearTool() {
-  tool=null;
   properties.replaceChildren();
+  properties.onkeydown=null;
 }
-function field(name, value, caption=fieldLabels[name]) {
-  const label=document.createElement('label');
-  label.textContent=caption;
-  const input=document.createElement(['font','size','color','bg','outline','radiusMode','side','target','link'].includes(name)?'select':'input');
-  input.name=name;
-  if (name==='side') {
-    input.add(new Option('Left','left'));input.add(new Option('Right','right'));
-  } else if (name==='target') {
-    input.add(new Option('Main page',''));
-    for (const el of frame.contentDocument?.querySelectorAll('[data-editpage-id]') || []) {
-      if (!editable(el) || !container(el) || tool.previous?.contains(el)) continue;
-      const {editpageId:id,editpageType:type,editpageRegion:region}=el.dataset;
-      const caption=type==='sidebar' ? (region==='right'?'Right sidebar':'Left sidebar') : names[type];
-      input.add(new Option(caption,id));
-    }
-    label.hidden=input.length===1;
-  } else if (name==='link') {
-    input.add(new Option('No link',''));
-    for (const {path} of S.tree.filter(n=>isHtml(n.path))) input.add(new Option(path,pageLink(S.page,path)));
-    input.add(new Option('Custom URL or section','custom'));
-    if (value && ![...input.options].some(opt=>opt.value===value)) value='custom';
-  } else if(['font','size','color','bg'].includes(name)) {
-    presetMenu(input,pageTheme,name);
-  } else if(name==='outline') {
-    input.add(new Option('Page default ('+(pageTheme.outlines?'on':'off')+')','default'));
-    input.add(new Option('Show','show'));
-    input.add(new Option('Hide','hide'));
-  } else if(name==='buttonMode') {
-    input.type='checkbox';input.checked=!!value;
-  } else if(['width','height'].includes(name)) {
-    input.type='number';input.min=1;input.max=8192;input.required=true;
-  } else if(name==='radiusMode') {
-    input.add(new Option('Primary','primary'));input.add(new Option('Secondary','secondary'));
-  }
-  if(name!=='buttonMode') input.value=value ?? '';
-  if(name==='href') input.placeholder=tool.type==='toolbar'?'#home | about.html':'#section or about.html';
-  if(name==='color' || name==='bg') {
-    const chip=document.createElement('span');
-    chip.className='colour-chip';
-    const paint=()=>{chip.style.backgroundColor=pageTheme.colors.find(p=>p.id===input.value)?.value || 'transparent';};
-    input.addEventListener('change',paint);paint();label.append(chip);
-  }
-  label.append(input);properties.append(label);
-  return label;
+function beginTyping(el,config) {
+  if(!el) return;
+  editText(el,{...config,index:selectedIndex,redraw,save:options=>{
+    if(S.sel!==el) return;
+    saveLayout({type:el.dataset.editpageType,id:el.dataset.editpageId,options,target:parentId(el)},{typing:true});
+  }});
 }
-function configure(type, opts={}, previous=null, drop=null) {
-  if(!S.page) return say('Pull a repository and open an HTML page first.',true);
-  const doc=frame.contentDocument;
-  const left=doc?.querySelector('[data-editpage-region=left]');
-  const right=doc?.querySelector('[data-editpage-region=right]');
-  if(!previous && type==='header') {
-    const header=doc?.querySelector('[data-editpage-type=header]');
-    if(header) {selectItem(header);return false;}
-  }
-  if(!previous && type==='sidebar' && left && right) {
-    say('Both sides have a sidebar. Select one to edit it.',true);
-    return false;
-  }
-  const side=left?'right':right?'left':drop?.side || 'left';
-  const defaults={label:type==='toolbar'?'Home | About':names[type],radiusMode:'primary',outline:'default',
-    width:240,height:144,body:type==='sidebar'?'':'Contents',side,...opts};
-  const selected=choices(pageTheme,type,opts);
-  const target=previous ? parentId(previous) : drop?.target ?? (container(S.sel) ? S.sel.dataset.editpageId : parentId(S.sel));
-  if(!previous) {S.sel=null;redraw();}
-  properties.replaceChildren(title);
-  title.textContent=(previous?'Edit ':'Add ')+names[type];
-  tool={type,previous,key:draftKey(S.page),point:drop?.point};
-  if(type==='sidebar') {
-    const input=field('side',defaults.side).lastElementChild;
-    for (const [index,other] of [left,right].entries()) input.options[index].disabled=!!other && other!==previous;
-  } else if(type!=='header') field('target',target);
-  if(type!=='window') field('label',defaults.label,type==='image'?'Alt text':type==='toolbar'?'Labels ( | )':'Text');
-  if(!['window','image'].includes(type)){
-    field('font',selected.font);field('size',selected.size);field('color',selected.color);
-  }
-  if(type!=='text') {
-    field('bg',selected.bg);
-    if(['button','toggle','toolbar'].includes(type)) field('outline',defaults.outline);
-    if(!structural(type)) field('radiusMode',defaults.radiusMode,'Corners');
-  }
-  if(['window','image'].includes(type)) {field('width',defaults.width);field('height',defaults.height);}
-  if(type==='image') field('src',defaults.src);
-  if(['toggle','sidebar'].includes(type)) field('body',defaults.body);
-  if(type==='toolbar') field('href',defaults.href,'Destinations ( | )');
-  if(type==='button' || type==='text') {
-    if(type==='text') field('buttonMode',defaults.buttonMode);
-    field('link',defaults.href);
-    const url=field('href',defaults.href);
-    const {buttonMode,link:choice}=properties.elements;
-    const sync=()=>{
-      choice.required=!!buttonMode?.checked;
-      choice.options[0].textContent=choice.required?'Choose a page…':'No link';
-      url.hidden=choice.value!=='custom';
-      url.lastElementChild.required=!url.hidden;
-    };
-    if(buttonMode) buttonMode.onchange=()=>{
-      if(!buttonMode.checked) choice.value='';
-      sync();
-    };
-    choice.onchange=()=>{
-      if(buttonMode) buttonMode.checked=!!choice.value;
-      sync();
-    };
-    sync();
-  }
-  const apply=component('button',{label:previous?'Apply changes':'Insert'});
-  apply.type='submit';properties.append(apply);
-  return true;
+function editSelection(el,index=0) {
+  try {
+    const {editpageId:id,editpageType:type}=el.dataset;
+    const options=settings(el);
+    toolbar(properties,{el,options,theme:pageTheme,page:S.page,tree:S.tree,index,
+      change(next,target) {
+        if(S.sel?.dataset.editpageId!==id) return;
+        // Text may have changed since the current toolbar was built.
+        const current=settings(S.sel);
+        if(type!=='image') {
+          next.label=current.label ?? names[type];
+          next.body=current.body;
+          next.labels=current.labels;
+        }
+        saveLayout({id,type,options:next,target});
+      },
+      editBody() {
+        if(type==='toggle') S.sel.open=true;
+        beginTyping(S.sel,{field:'body',selectAll:true});
+      },
+      editList(delta) {
+        const current=settings(S.sel),items=labels(current),links=(current.href||'').split('|');
+        if(delta===1) items.push('Item');
+        else {items.splice(index,1);links.splice(index,1);}
+        const next={...current,labels:items,label:items.join(' | '),href:links.join('|')};
+        if(saveLayout({id,type,options:next,target:parentId(S.sel)}) && S.sel) {
+          selectItem(S.sel,delta===1?items.length-1:Math.min(index,items.length-1));
+          if(delta===1) beginTyping(S.sel,{selectAll:true});
+        }
+      }
+    });
+  } catch {clearTool();say('Could not read this element’s settings.',true);}
 }
-function editSelection(el) {
-  clearTool();
-  try {configure(el.dataset.editpageType,JSON.parse(el.dataset.editpageOptions),el);}
-  catch {say('Could not read this element’s settings.',true);}
+function boldShortcut(event) {
+  if(!(event.ctrlKey || event.metaKey) || event.key.toLowerCase()!=='b' || event.altKey ||
+     !S.sel || event.target.closest?.('input,textarea,select')) return;
+  const bold=properties.querySelector('[name=bold]');
+  if(!bold) return;
+  event.preventDefault();
+  bold.click();
 }
+document.addEventListener('keydown',boldShortcut);
 let dragType=null;
 const dropLayer=$('#drop-layer');
 function stopPaletteDrag(){dragType=null;dropLayer.hidden=true;}
@@ -543,13 +572,26 @@ $('#elements').parentElement.addEventListener('toggle',e=>{
   }
 });
 function configureAddition(kind,drop=null) {
-  if(kind!=='linkText') return configure(kind,{},null,drop);
-  // Wait for a destination before inserting a text link, including on a drop.
-  if(configure('text',{label:'Clickable text',buttonMode:true},null,drop)) {
-    title.textContent='Add Clickable text';
-    properties.elements.link.focus();
+  if(!S.page) return say('Pull a repository and open an HTML page first.',true);
+  const doc=frame.contentDocument;
+  const type=kind==='linkText'?'text':kind;
+  const left=doc?.querySelector('[data-editpage-region=left]');
+  const right=doc?.querySelector('[data-editpage-region=right]');
+  if(type==='header') {
+    const header=doc?.querySelector('[data-editpage-type=header]');
+    if(header) return selectItem(header);
   }
-  return false;
+  if(type==='sidebar' && left && right) return say('Both sides have a sidebar. Select one to edit it.',true);
+  const side=left?'right':right?'left':drop?.side || 'left';
+  const defaults={label:type==='toolbar'?'Home | About':additions[kind]};
+  if(type==='sidebar') defaults.side=side;
+  if(type==='toggle') defaults.body='Contents';
+  if(kind==='linkText') defaults.buttonMode=true;
+  if(type==='image'||type==='window') Object.assign(defaults,{width:240,height:144});
+  if(!structural(type) && type!=='text') Object.assign(defaults,{radiusMode:'primary',radius:pageTheme.primary});
+  const options=styledOptions(pageTheme,type,defaults,choices(pageTheme,type,{}));
+  const target=drop?.target ?? (container(S.sel) ? S.sel.dataset.editpageId : parentId(S.sel));
+  saveLayout({type,options,target,point:drop?.point});
 }
 const additions={button:names.button,text:names.text,linkText:'Clickable text',...names};
 for(const [type,label] of Object.entries(additions)){
@@ -573,22 +615,9 @@ dropLayer.ondrop=e=>{
   const x=e.clientX-rect.left, y=e.clientY-rect.top;
   const drop=dropAt(doc,x,y,{free:e.shiftKey});
   drop.side=x<rect.width/2?'left':'right';
-  if(configureAddition(type,drop)) properties.requestSubmit();
+  configureAddition(type,drop);
 };
 
-properties.onsubmit=event=>{
-  event.preventDefault();
-  if(!tool || draftKey(S.page)!==tool.key) return;
-  const {type,previous,point}=tool;
-  const {target,link,font,size,color,bg,...fields}=Object.fromEntries(new FormData(properties));
-  const options=styledOptions(pageTheme,type,fields,{font,size,color,bg});
-  if(options.radiusMode) options.radius=pageTheme[options.radiusMode];
-  options.buttonMode=!!properties.elements.buttonMode?.checked;
-  if(type==='button' || type==='text') {
-    options.href=type==='text' && !options.buttonMode ? '' : link==='custom'?options.href.trim():link;
-  }
-  saveLayout({type,id:previous?.dataset.editpageId,options,target,point});
-};
 $('#export').onclick=()=>{
   const html=draft(S.page);
   if(!html)return;
@@ -623,8 +652,7 @@ $('#push').onclick=async()=>{
       S.cache.set(page,data.buffer);
       if(current && current!==html)localStorage.setItem(draftKey(page),current);
       localStorage.removeItem(key);
-      if (S.page===page && tool?.key===key) tool.key=draftKey(page);
-      say('Pushed '+page+' · '+result.commit.sha.slice(0,7));
+      if(S.page===page && current===html) selectItem(null);
     }
   }catch(error){say(error.message,true);}
   finally{mark();}

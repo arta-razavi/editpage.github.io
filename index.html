@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <link rel="stylesheet" href="css/style.css?v=presets1">
+  <link rel="stylesheet" href="css/style.css?v=inline1">
 </head>
 <body>
   <aside id="left" aria-label="Workspace sidebar">
-    <div class="rail-head"><button id="home" aria-label="EditPage home">EditPage</button></div>
+    <div class="rail-head">
+      <button id="home" aria-label="EditPage home">EditPage</button>
+      <span id="status" role="status" aria-live="polite" tabindex="0" hidden><span id="status-text"></span></span>
+    </div>
     <nav id="sections" aria-label="Workspace sections">
       <details><summary>Repository</summary><div>
         <form id="connect" autocomplete="off">
@@ -47,7 +50,6 @@
           </div>
           <label>Primary margin (px)<input name="margin" type="number" min="0" max="999" required><small>Inside page, header and sidebar edges</small></label>
           <label>Secondary margin (px)<input name="gap" type="number" min="0" max="999" required><small>Minimum space between elements</small></label>
-          <div class="style-save"><button type="submit">Apply page style</button></div>
         </form>
       </div></details>
       <details id="pages-panel"><summary>Pages</summary><div>
@@ -60,17 +62,21 @@
           <span id="page-error" role="alert"></span>
         </form>
       </div></details>
-      <details><summary>Add</summary><div id="elements"><p>Click to configure or drag into a region. Select an item and press Delete to remove it.</p></div></details>
+      <details><summary>Add</summary><div id="elements"><p>Click or drag to add. Click text to type. Ctrl+B toggles bold. Shift+Enter adds a line. Press Escape to finish editing, then Delete to remove the selection.</p></div></details>
       <details><summary>Files</summary><div><ul id="tree"></ul></div></details>
       <details id="settings"><summary>Preview Settings</summary><div>
         <div class="seg" role="group" aria-label="Preview width"><button data-w="100%" aria-pressed="true">Desktop</button><span aria-hidden="true">|</span><button data-w="390px" aria-pressed="false">Mobile</button></div>
         <label class="check"><input type="checkbox" id="scripts" checked> Run scripts</label>
-        <label class="check"><input type="checkbox" id="select"> Select elements</label><small>Turn selection off to follow links. Hold Shift while dragging to skip alignment guides.</small>
+        <label class="check"><input type="checkbox" id="select"> Select elements</label><small>Ctrl+click a link or toggle to use it while editing. Hold Shift while dragging to skip alignment guides.</small>
       </div></details>
     </nav>
   </aside>
   <main class="stage">
-    <header class="topbar"><form id="properties" aria-label="Element toolbar"></form><span id="status" role="status">No repository open</span></header>
+    <header class="topbar">
+      <div id="properties" role="group" aria-label="Element toolbar"></div>
+      <span class="hint">Select an element to format it</span>
+    </header>
+    <div id="feedback" role="status" hidden></div>
     <div class="canvas" id="canvas">
       <div class="empty" id="empty"><h1>Open a GitHub Pages site</h1><p>Choose Repository and pull a site to start editing.</p></div>
       <iframe id="frame" title="Site preview" sandbox="allow-same-origin" allow="fullscreen" hidden></iframe>
@@ -78,6 +84,6 @@
       <div id="drop-layer" hidden></div>
     </div>
   </main>
-  <script type="module" src="js/main.js?v=presets1"></script>
+  <script type="module" src="js/main.js?v=inline1"></script>
 </body>
 </html>

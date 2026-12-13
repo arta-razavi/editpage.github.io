@@ -12,17 +12,26 @@ A browser-based visual editor for GitHub Pages.
 
 Only EditPage elements are selectable. Click the page background to clear the selection. **Delete** removes the selected item and moves the controls inside it to the main area. The key works normally while typing.
 
-## Style elements
+## Edit text and formatting
 
-In **Page Style**, name your font, size and colour presets. The first font is the page font. Choose presets in the element toolbar. **Apply page style** updates every element using a changed preset on the current page. Removing a preset returns those elements to the corresponding default. Older custom values appear as imported presets.
+Click **Add** and choose a component to place it immediately. Click text in the preview and type. **Shift+Enter** inserts a line break. **Enter** or **Escape** finishes typing. Changes save automatically to the local draft.
 
-Use **Show button outlines** for the page default. A button, toggle list or toolbar can override it with **Outline → Show** or **Hide**. The blue editing outline stays visible while an element is selected. Keyboard focus remains visible on the published page.
+The top toolbar follows the selection. Scroll sideways with the mouse wheel or trackpad to reach more controls. Menus open over the page.
 
-Click a toggle label to open it in the editor. Changing **Contents** preserves nested controls.
+- **B** or **Ctrl+B** toggles bold for the selected element. Text boxes, links, buttons, toolbar items, headers, sidebars and toggle lists use the same base text component. Nested controls keep their own formatting.
+- In **Page Style**, define the Primary and Secondary fonts and the Primary, Secondary and Tertiary sizes and colours. Changing a preset updates the elements using it on the current page. Choose **Custom** in the toolbar to see the actual font or size, use a saved extra preset or set an individual value.
+- Use the swatches to set text, background and outline colours. **No outline** hides the border. **Page default** follows **Show button outlines** for buttons, toggle lists and toolbars. The blue selection border belongs to the editor.
+- Click a toggle label to edit it and reveal its contents. Use **Description** to add text to an empty list or sidebar. Click a toolbar item to change its label or link. Use **+** and **−** to add or remove items.
 
 ## Link and publish pages
 
-Choose **Add → Clickable text** for a new text link. Existing text boxes and buttons both have a **Link to** menu for a page, URL or section. Turn off **Select elements** in **Preview Settings** to test the links. The exported HTML uses relative links.
+Choose **Add → Clickable text**, or select an existing text box, button or toolbar item and choose **Link to**. Choose a page, a URL or a section. **Ctrl+click** a link or toggle to use it while editing. Command works on Mac. Turn off **Select elements** in **Preview Settings** for normal navigation. Exported pages use relative links.
+
+A black dot in **Pages** marks the page you are viewing. Hover over the coloured dot beside **EditPage** or expand a sidebar section to see the status.
+
+- Blue **Editing** means an element is selected.
+- Amber **Preview** means the current page has a local draft and no element is selected.
+- Green **Live** means the page matches the version pulled from or pushed to GitHub. GitHub Pages deployment may still be in progress.
 
 Drafts stay in this browser until you push them. Use **Repository → Push page** for each changed file, starting with any new destination pages. **Download HTML** exports the current draft individually.
 

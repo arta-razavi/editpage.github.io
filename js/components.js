@@ -25,7 +25,7 @@ export function destination(value, image = false) {
   if (!(image ? ['https:', 'http:'] : ['https:', 'http:', 'mailto:', 'tel:']).includes(url.protocol)) throw Error('Enter a page path, section link or supported URL.');
   return value;
 }
-function linkedText(el, text) {
+export function linkedText(el, text) {
   for (const part of text.split(/((?:https?:\/\/|www\.)[^\s<>]+)/gi)) {
     if (!/^(https?:\/\/|www\.)/i.test(part)) { el.append(part); continue; }
     const link = node('a', {color:'inherit',textDecoration:'underline'});
@@ -34,13 +34,24 @@ function linkedText(el, text) {
     el.append(link, part.slice(link.textContent.length));
   }
 }
+// Every visible label and description uses this text element. Its parent
+// supplies the same typography to punctuation, old markup and native controls.
+export function baseText(o, field='label', linkify=false) {
+  const span=node('span',{...textStyle(o),maxWidth:'100%',overflowWrap:'anywhere'});
+  span.dataset.editpageText=field;
+  if(linkify) linkedText(span,o[field] || '');
+  else span.textContent=o[field] || '';
+  return span;
+}
+export const isBold=(type,o)=>o.bold ?? (type==='header' || type==='sidebar');
 function textStyle(o) {
   return {fontFamily:o.pageFont?'var(--ep-font, '+o.font+')':o.font,
-    fontSize:o.size+'px',color:o.color,lineHeight:'1.4',boxSizing:'border-box'};
+    fontSize:o.size+'px',color:o.color,fontWeight:o.bold?'700':'400',whiteSpace:'pre-wrap',
+    lineHeight:'1.4',boxSizing:'border-box'};
 }
 function buttonStyle(o) {
   // Keep the hit area and layout identical when a border is turned off.
-  return {fontWeight:'400',border:o.outlined===false?'0':'1px solid #d5d9e2',
+  return {border:o.outlined===false?'0':'1px solid '+(o.stroke||'#d5d9e2'),
     padding:o.outlined===false?'8px 13px':'7px 12px'};
 }
 const toggleLabel={cursor:'pointer',fontWeight:'inherit',minHeight:'0'};
@@ -48,9 +59,20 @@ const toggleLabel={cursor:'pointer',fontWeight:'inherit',minHeight:'0'};
 // Update only the properties controlled by Page Style. Leave children, links,
 // placement and user-authored HTML in existing containers intact.
 export function restyle(el,type,o) {
-  if(type!=='image' && type!=='window') Object.assign(el.style,textStyle(o));
-  if(type!=='text') el.style.backgroundColor=o.bg;
+  o={...o,bold:isBold(type,o)};
+  if(type!=='image' && type!=='window') {
+    const style=textStyle(o);
+    Object.assign(el.style,style);
+    for(const slot of el.querySelectorAll('[data-editpage-text]')) {
+      if(slot.closest('[data-editpage-id]')===el) Object.assign(slot.style,style);
+    }
+    const heading=el.querySelector(':scope > strong');
+    if(heading) heading.style.fontWeight=style.fontWeight;
+  }
+  if(type!=='text' || o.filled) el.style.backgroundColor=o.bg;
+  if(type==='header'||type==='sidebar') Object.assign(el.style,edge(type,o));
   if(['button','toggle','toolbar'].includes(type)) Object.assign(el.style,buttonStyle(o));
+  if(type==='window'||type==='image') el.style.border=buttonStyle(o).border;
   if(type==='toggle') {
     const summary=el.querySelector(':scope > summary');
     if(summary) Object.assign(summary.style,toggleLabel);
@@ -59,44 +81,54 @@ export function restyle(el,type,o) {
     for(const child of el.querySelectorAll(':scope > a, :scope > button')) Object.assign(child.style,textStyle(o));
   }
 }
+function edge(type,o) {
+  const side=type==='header'?'Bottom':o.side==='right'?'Left':'Right';
+  return {['border'+side]:buttonStyle(o).border};
+}
+export const labels=o=>o.labels || (o.label || '').split('|').map(label=>label.trim());
 export function component(type, options = {}) {
   const o = {label:names[type],size:15,font,color:'#202433',bg:'#ffffff',width:240,height:144,...options};
+  o.bold=isBold(type,o);
   const text = textStyle(o);
   const box = {...text,backgroundColor:o.bg,...buttonStyle(o),borderRadius:o.radiusMode?'var(--ep-'+(o.radiusMode==='secondary'?'secondary':'primary')+', '+(Number(o.radius)||0)+'px)':'6px'};
   let el;
   if (type === 'button' || (type === 'text' && o.buttonMode)) {
-    el = node(o.href ? 'a' : 'button',type==='text' ? {...text,background:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,display:'inline-block',textDecoration:'none',cursor:'pointer'});
+    el = node(o.href ? 'a' : 'button',type==='text' ? {...text,background:o.filled?o.bg:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,display:'inline-block',textDecoration:'none',cursor:'pointer'});
     if (o.href) el.setAttribute('href',destination(o.href)); else el.type='button';
-    el.textContent=o.label;
+    el.append(baseText(o));
   } else if (type === 'toolbar') {
     el=node('nav',{...box,display:'inline-flex',alignItems:'center',gap:'var(--ep-gap, 12px)',flexWrap:'wrap'});
-    const labels=o.label.split('|');
+    const items=labels(o);
     const links=(o.href || '').split('|');
-    labels.forEach((label,i)=>{
+    items.forEach((label,i)=>{
       if(i) el.append(' | ');
-      el.append(component('text',{...o,buttonMode:true,label:label.trim(),href:(links[i]||'').trim()}));
+      el.append(component('text',{...o,buttonMode:true,filled:false,label,href:(links[i]||'').trim()}));
     });
   } else if (type === 'header' || type === 'sidebar') {
     const header = type === 'header';
-    el = node(header ? 'header' : 'aside', {...text,backgroundColor:o.bg});
+    el = node(header ? 'header' : 'aside', {...text,backgroundColor:o.bg,...edge(type,o)});
     el.dataset.editpageRegion = header ? 'header' : o.side === 'right' ? 'right' : 'left';
     if (o.label) {
-      const label = node('strong', {fontWeight:'650'});
-      linkedText(label,o.label);
+      const label = node('strong', {fontWeight:'inherit'});
+      label.append(baseText(o,'label',true));
       el.append(label);
     }
     if (!header && o.body) {
       const body = node('div',{whiteSpace:'pre-line'});
-      linkedText(body,o.body);
+      body.append(baseText(o,'body',true));
       el.append(body);
     }
   } else if (type === 'toggle') {
     el=node('details',{...box,maxWidth:'100%',overflow:'auto'});
     el.className='ep-disclosure';
     const summary=node('summary',toggleLabel);
-    summary.textContent=o.label || names[type];
+    summary.append(baseText(o));
     const body=node('div',{maxWidth:'100%',paddingTop:'var(--ep-gap, 12px)',whiteSpace:'pre-line'});
-    linkedText(body,o.body || '');
+    if(o.body) {
+      const description=baseText(o,'body',true);
+      description.dataset.editpageDescription='';
+      body.append(description);
+    }
     el.append(summary,body);
   } else if (type === 'window' || type === 'image') {
     el=node(type==='window'?'div':'figure',{...box,width:o.width+'px',height:o.height+'px',maxWidth:'100%',margin:'0',padding:'0',overflow:type==='window'?'auto':'hidden'});
@@ -105,8 +137,8 @@ export function component(type, options = {}) {
       img.setAttribute('src',destination(o.src,true)); img.alt=o.label; el.append(img);
     }
   } else {
-    el=node('p',{...text,whiteSpace:'pre-wrap',margin:'0'});
-    linkedText(el,o.label);
+    el=node('p',{...text,backgroundColor:o.filled?o.bg:'transparent',margin:'0'});
+    el.append(baseText(o,'label',true));
   }
   return el;
 }

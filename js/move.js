@@ -1,4 +1,4 @@
-import {editable, container, structural} from './layout.js?v=presets1';
+import {editable, container, structural} from './layout.js?v=inline1';
 
 function targetAt(doc,x,y,moving) {
   // Ignore the moving subtree so a child can be dragged out of its parent.
@@ -78,7 +78,7 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false}={}) {
 export function enableMovement(doc,{enabled,select,save,guide,redraw}) {
   let drag, suppressClick=false;
   doc.addEventListener('pointerdown',e=>{
-    if(!enabled() || e.button!==0 || !e.isPrimary) return;
+    if(!enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey || e.target.isContentEditable) return;
     const el=editable(e.target);
     if(!el || structural(el.dataset.editpageType)) return;
     const rect=el.getBoundingClientRect();

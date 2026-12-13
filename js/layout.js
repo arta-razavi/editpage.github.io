@@ -1,5 +1,5 @@
-import {choices, styledOptions} from './theme.js?v=presets1';
-import {component, disclosureCSS, names, restyle} from './components.js?v=presets1';
+import {choices, styledOptions} from './theme.js?v=inline1';
+import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=inline1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -144,7 +144,9 @@ function adopt(root, html) {
       if (type === 'sidebar') {
         const body = container(el);
         // The old disclosure's leading text is now a separate description.
-        const description = options.body ? shell.lastElementChild.innerHTML : '';
+        const legacy=document.createElement('div');
+        if(options.body) linkedText(legacy,options.body);
+        const description=legacy.innerHTML;
         if (!body.innerHTML.startsWith(description)) throw Error('Check the existing sidebar contents before converting it.');
         body.innerHTML = body.innerHTML.slice(description.length);
         shell.append(...body.childNodes);
@@ -200,7 +202,7 @@ function openLayout(source) {
   return {root,save};
 }
 
-function keepChildren(old, next, options) {
+function keepChildren(old, next) {
   const type = old.dataset.editpageType;
   if (structural(type)) {
     const defaults = component(type,JSON.parse(old.dataset.editpageOptions));
@@ -213,14 +215,16 @@ function keepChildren(old, next, options) {
     const oldOptions = JSON.parse(old.dataset.editpageOptions);
     const body = container(old), dest = container(next);
     if (!body || !dest) throw Error('This toggle list is missing its contents.');
-    if (options.body === oldOptions.body) dest.replaceChildren(...body.childNodes);
-    else {
-      // A freshly built component has no EditPage metadata yet. Read the
-      // generated description directly, then retain the nested controls.
-      const previous = component(type,oldOptions).lastElementChild.innerHTML;
-      if (!body.innerHTML.startsWith(previous)) throw Error('Keep Contents unchanged to preserve custom markup.');
-      dest.insertAdjacentHTML('beforeend',body.innerHTML.slice(previous.length));
+    const description = body.querySelector(':scope > [data-editpage-description]');
+    if (description) description.remove();
+    else if(oldOptions.body) {
+      // Earlier drafts stored the description as loose text before the controls.
+      const original=document.createElement('div');
+      linkedText(original,oldOptions.body);
+      if(!body.innerHTML.startsWith(original.innerHTML)) throw Error('Check this list’s custom contents before editing it.');
+      body.innerHTML=body.innerHTML.slice(original.innerHTML.length);
     }
+    dest.append(...body.childNodes);
   }
   for (const name of ['--ep-x','--ep-width']) {
     const value = name === '--ep-width' && next.style.width || old.style.getPropertyValue(name);
@@ -228,9 +232,7 @@ function keepChildren(old, next, options) {
   }
 }
 
-export function restyleLayout(source, previous, theme) {
-  if (!source.includes('data-editpage-options')) return source;
-  const {root,save} = openLayout(source);
+export function restyleItems(root, previous, theme) {
   for (const el of root.querySelectorAll(item)) {
     const type = el.dataset.editpageType;
     if (!editable(el)) continue;
@@ -239,6 +241,11 @@ export function restyleLayout(source, previous, theme) {
     restyle(el,type,options);
     el.dataset.editpageOptions = JSON.stringify(options);
   }
+}
+export function restyleLayout(source, previous, theme) {
+  if (!source.includes('data-editpage-options')) return source;
+  const {root,save} = openLayout(source);
+  restyleItems(root, previous, theme);
   return save();
 }
 
@@ -258,7 +265,7 @@ export function updateLayout(source, {type,id,options,target='',point,remove=fal
     return {source:save(),id};
   }
   const el = makeItem(type,options,id || crypto.randomUUID());
-  if (old) keepChildren(old,el,options);
+  if (old) keepChildren(old,el);
   if (structural(type)) {
     old?.remove();
     dock(root,el);
@@ -267,5 +274,5 @@ export function updateLayout(source, {type,id,options,target='',point,remove=fal
     put(root,el,target,point);
     old?.remove();
   }
-  return {source:save(),id:el.dataset.editpageId};
+  return {source:save(),id:el.dataset.editpageId,element:el};
 }
