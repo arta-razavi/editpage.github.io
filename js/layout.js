@@ -1,5 +1,5 @@
-import {choices, styledOptions} from './theme.js?v=select1';
-import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=select1';
+import {choices, styledOptions} from './theme.js?v=history1';
+import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=history1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.

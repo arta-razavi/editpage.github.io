@@ -1,7 +1,7 @@
-import {defaultOutline, choices, families, groups, roles, roleCount, styledOptions} from './theme.js?v=select1';
-import {container, editable, parentId, structural} from './layout.js?v=select1';
-import {names, isBold} from './components.js?v=select1';
-import {isHtml, pageLink} from './pages.js?v=select1';
+import {defaultOutline, choices, families, groups, roles, roleCount, styledOptions} from './theme.js?v=history1';
+import {container, editable, parentId, structural} from './layout.js?v=history1';
+import {names, isBold} from './components.js?v=history1';
+import {isHtml, pageLink} from './pages.js?v=history1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline'};
 const pair=(value,label)=>[value,label];

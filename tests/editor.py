@@ -110,10 +110,22 @@ def run(page):
         page.keyboard.insert_text(value)
         page.keyboard.press("Escape")
 
+    def ids():
+        return set(inside("[data-editpage-id]").evaluate_all("els=>els.map(el=>el.dataset.editpageId)"))
+
+    def edit_new(previous):
+        assert not inside("[data-ep-editor]").count()
+        new_id, = ids() - previous
+        page.wait_for_function("""() => document.querySelector("#frame").contentDocument
+            .getAnimations().every(animation=>animation.playState!=="running")""")
+        inside(f'[data-editpage-id="{new_id}"] [data-editpage-text]').first.dblclick()
+
     def add(kind, text=None, region=None, link=None):
+        previous = ids()
         panel("Add")
         command(loc("#elements").get_by_text(kind, exact=True).click)
         if text:
+            edit_new(previous)
             type_text(text)
         if region and field("target").locator("option:checked").inner_text() != region:
             command(lambda: field("target").select_option(label=region))
@@ -182,6 +194,7 @@ def run(page):
     panel("Add")
 
     def drop(kind, region, x, y, free=False):
+        previous = ids()
         start = loc("#elements").get_by_text(kind, exact=True)
         data = page.evaluate_handle("new DataTransfer()")
         start.dispatch_event("dragstart", {"dataTransfer": data})
@@ -194,6 +207,8 @@ def run(page):
             assert loc("#guides .rule").count() == 0
         command(lambda: loc("#drop-layer").dispatch_event("drop", event))
         data.dispose()
+        if kind == "Button":
+            edit_new(previous)
         return marks
 
     drop("Toolbar", header, 180, 15)
@@ -201,7 +216,7 @@ def run(page):
     drop("Button", left, 5, 220)
     assert inside(left + " button").count() == 1
     delete()
-    inside(left + " a").click()
+    inside(left + " a").dblclick()
     inside("[data-ep-editor]").wait_for()
     page.keyboard.press("Home")
     page.keyboard.press("Delete")
@@ -290,8 +305,13 @@ def run(page):
     page.wait_for_function('document.querySelector("#status").dataset.state==="live"')
     saved = base64.b64decode(writes[-1]["content"]).decode()
     assert ORIGINAL in saved and "data-editpage-transient" not in saved and writes[-1]["sha"] == "0"
+    pushed = len(writes)
+    command(loc("#undo").click)
+    assert loc("#push").is_enabled() and inside(main + " a").count() == 1
+    command(loc("#redo").click)
+    assert loc("#push").is_disabled() and len(writes) == pushed
     go("docs/contact.htm")
-    inside("details[data-editpage-id=side] > summary").click()
+    inside("details[data-editpage-id=side] > summary").dblclick()
     type_text("Earlier draft")
     command(field("bold").click)
     assert inside(left + " button").inner_text() == "Button"
@@ -320,7 +340,7 @@ def run(page):
     assert rect(window)["right"] <= rect(main)["right"] - 24
     inside(main).evaluate("el=>el.scrollTop=400")
     assert rect(header)["top"] == 0
-    inside(left + " strong").click()
+    inside(left + " strong").dblclick()
     type_text("A longer sidebar title")
     assert rect(window)["left"] >= rect(left)["right"] + 24
     assert rect(window)["right"] <= rect(main)["right"] - 24
@@ -357,7 +377,7 @@ def run(page):
     inside(toggle + " summary").click(modifiers=["Control"])
     finish_motion()
     desc = toggle + " [data-editpage-description]"
-    inside(desc).click()
+    inside(desc).dblclick()
     page.keyboard.press("Control+a")
     page.keyboard.type("A & B")
     page.keyboard.press("Shift+Enter")
@@ -372,7 +392,7 @@ def run(page):
     add("Clickable text", "Contact", region="Toggle list", link="docs/contact.htm")
     assert inside(toggle + " a").get_attribute("href") == "docs/contact.htm"
     finish_motion()
-    inside(toggle + " summary").click()
+    inside(toggle + " summary").dblclick()
     type_text("Toggle list")
     swatch("stroke", "No outline")
     assert css(toggle, "borderTopWidth") == "0px"
@@ -393,7 +413,7 @@ def run(page):
 
     # Horizontal toolbar, popover and transparent/colour options.
     add("Button", "About Me", "Left sidebar")
-    inside(left + " > [data-editpage-type=button]:last-child [data-editpage-text]").click()
+    inside(left + " > [data-editpage-type=button]:last-child [data-editpage-text]").dblclick()
     page.keyboard.press("Control+a")
     page.keyboard.type("About")
     page.keyboard.press("Control+b")
@@ -472,13 +492,14 @@ def run(page):
     add("Toolbar", "Start", "Header", "index.html")
     nav = header + " nav"
     assert inside(nav + " a").inner_text() == "Start"
-    inside(nav + " button").click()
+    inside(nav + " button").dblclick()
     type_text("About us")
     field("link").select_option(label="docs/About-us.html")
     field("bold").click()
     assert inside(nav + " a").all_inner_texts() == ["Start", "About us"]
     assert css(nav + " a:first-child [data-editpage-text]", "fontWeight") == "700"
     props.get_by_role("button", name="Add item").click()
+    inside(nav + " button").dblclick()
     type_text("More")
     assert inside(nav + " button").inner_text() == "More"
     props.get_by_role("button", name="Remove item").click()
@@ -585,6 +606,10 @@ def run(page):
     win = main + " [data-editpage-type=window]"
     resize("se", 100, 50)
     assert rect(win)["width"] == 340 and rect(win)["height"] == 194
+    command(loc("#undo").click)
+    assert rect(win)["width"] == 240 and rect(win)["height"] == 144
+    command(loc("#redo").click)
+    assert rect(win)["width"] == 340 and rect(win)["height"] == 194
     drop("Toolbar", main, 483, 400)
     nav = main + " nav"
     assert rect(nav)["left"] == rect(item("Beta"))["left"]
@@ -621,6 +646,8 @@ def run(page):
     add("Text box", "Editable label")
     text_box = '[data-editpage-type=text]'
     inside(text_box).click()
+    assert not inside("[data-ep-editor]").count() and loc("#pick").is_visible()
+    inside(text_box).dblclick()
     page.keyboard.press("Home")
     page.keyboard.press("Delete")
     assert inside(text_box).inner_text() == "ditable label"
@@ -643,7 +670,7 @@ def run(page):
     second = '[data-editpage-type=button]:has-text("Move me")'
     third = '[data-editpage-type=button]:has-text("Leave me")'
 
-    def sweep(start, end, cancel=False, moving=False):
+    def sweep(start, end, cancel=False, moving=False, typing=False):
         canvas = loc("#frame").bounding_box()
         # Send real pointer input without installing browser drag listeners in the sandbox.
         session = page.context.new_cdp_session(page)
@@ -654,7 +681,9 @@ def run(page):
             })
         pointer("mousePressed", start, True)
         pointer("mouseMoved", end, True)
-        if moving:
+        if typing:
+            assert loc("#marquee").is_hidden() and loc("#guides").is_hidden()
+        elif moving:
             assert loc("#guides .ghost").count() == 2
             shot("group-move")
         else:
@@ -692,6 +721,16 @@ def run(page):
     command(lambda: page.keyboard.press("Delete"))
     assert inside(first).count() == inside(second).count() == 0
     assert inside(third).inner_text() == "Leave me"
+    # One step for deleting both items, one for moving both.
+    command(loc("#undo").click)
+    assert loc(".selection-count").inner_text() == "2 selected"
+    assert rect(first)["top"] == a["top"]+160
+    command(lambda: page.keyboard.press("Control+z"))
+    assert rect(first) == a and rect(second) == b
+    command(lambda: page.keyboard.press("Control+Shift+z"))
+    assert rect(first)["top"] == a["top"]+160
+    command(loc("#redo").click)
+    assert inside(first).count() == inside(second).count() == 0
     add("Sidebar", "Navigation")
     add("Button", "One")
     add("Button", "Two")
@@ -745,12 +784,87 @@ def run(page):
     command(lambda: page.keyboard.press("Delete"))
     assert inside(s1).count() == 0 and inside(mixed).count() == 0
     assert inside(s2).count() == inside(third).count() == inside(side).count() == 1
+    # A fresh page starts with an empty history. Typing a phrase is one edit.
+    panel("Pages")
+    loc("#new-page").click()
+    loc('#create-page [name=path]').fill("History")
+    command(loc("#create-page button").first.click)
+    undo, redo = loc("#undo"), loc("#redo")
+    assert undo.is_disabled() and redo.is_disabled()
+    add("Text box")
+    command(undo.click)
+    assert not inside(text_box).count() and undo.is_disabled()
+    command(redo.click)
+    label = inside(text_box + " [data-editpage-text]")
+    label.click()
+    assert not inside("[data-ep-editor]").count() and loc("#pick").is_visible()
+    label.dblclick(position={"x": 10, "y": 10})
+    selection = 'document.querySelector("#frame").contentDocument.getSelection().toString()'
+    assert page.evaluate(selection) == "Text", page.evaluate(selection)
+    page.keyboard.press("Control+a")
+    page.keyboard.type("Hello world")
+    command(lambda: page.keyboard.press("Control+z"))
+    assert label.inner_text() == "Text box"
+    assert page.evaluate(selection) == "Text box" and inside("[data-ep-editor]").count() == 1
+    command(lambda: page.keyboard.press("Control+y"))
+    assert label.inner_text() == "Hello world" and redo.is_disabled()
+    assert inside("[data-ep-editor]").count() == 1 and not page.evaluate(selection)
+    page.keyboard.press("Escape")
+
+    # Ordinary mouse selection inside an editor, including at the first letter.
+    label.dblclick()
+    label.click()
+    r = rect("[data-ep-editor]")
+    sweep((r["left"]+1, r["top"]+10), (r["left"]+r["width"]*.43, r["top"]+10), typing=True)
+    picked = page.evaluate(selection)
+    assert picked.strip() and len(picked)<11, picked
+    shot("text-selection")
+    page.keyboard.press("Delete")
+    assert label.inner_text().strip() == "Hello world"[len(picked):].strip()
+    command(undo.click)
+    assert label.inner_text() == "Hello world" and redo.is_enabled()
+    field("bold").click()
+    assert css(text_box, "fontWeight") == "700" and redo.is_disabled()
+    command(undo.click)
+    assert css(text_box, "fontWeight") == "400"
+    go("index.html")
+    assert redo.is_disabled()
+    go("History.html")
+    command(redo.click)
+    assert css(text_box, "fontWeight") == "700"
+    panel("Page Style")
+    margin = loc("#theme [name=margin]")
+    old_margin = margin.input_value()
+    margin.fill("34")
+    assert rect(text_box)["left"] == 34
+    command(undo.click)
+    assert margin.input_value() == old_margin and rect(text_box)["left"] == float(old_margin)
+    command(redo.click)
+    assert margin.input_value() == "34" and rect(text_box)["left"] == 34
+
+    field("font").select_option(label="Secondary")
+    command(lambda: page.keyboard.press("Control+z"))
+    assert field("font").locator("option:checked").inner_text() == "Primary"
+
+    # Labels inside a button or link support the same mouse text selection.
+    for kind in ("Button", "Clickable text"):
+        add(kind, "Sample label", link="index.html" if kind=="Clickable text" else None)
+        target = inside("[data-editpage-text]").filter(has_text="Sample label").last
+        target.click()
+        assert not inside("[data-ep-editor]").count()
+        target.dblclick(position={"x": 10, "y": 10})
+        assert page.evaluate(selection) == "Sample"
+        target.click()
+        r = rect("[data-ep-editor]")
+        sweep((r["left"]+2,r["top"]+10), (r["left"]+r["width"]*.4,r["top"]+10), typing=True)
+        assert "Sample".startswith(page.evaluate(selection)) and page.evaluate(selection)
+        page.keyboard.press("Escape")
     assert not errors, errors
     print(
         "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
         "inline editing, Shift+Enter, Ctrl+click, shared bold, scrolling toolbar, presets, outlines, toggles, "
         "sidebar positions, snap guides, resize handles, exported layout, text border selection, "
-        "marquee selection, group moves, cancellation and group deletion"
+        "marquee selection, group moves, cancellation, group deletion, double-click editing, text selection, per-page undo/redo"
     )
 
 

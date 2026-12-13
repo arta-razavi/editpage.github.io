@@ -30,6 +30,12 @@ fieldset {margin:0;padding:6px 0;border:0}
 #tree [aria-current],.seg [aria-pressed=true] {font-weight:700}
 .stage {display:flex;flex:1;min-width:0;flex-direction:column}
 .topbar {min-width:0;padding:0 12px;background:var(--chrome)}
+.history {display:flex;gap:2px;align-items:center;flex:none}
+.history button {display:grid;place-items:center;width:30px;height:30px;border-radius:6px;color:#424c60}
+.history button:hover:not(:disabled) {background:#e8edf5}
+.history button:disabled {opacity:.34}
+.history svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9}
+.topbar:has(#properties:not(:empty)) .history {padding-right:9px;margin-right:10px;border-right:1px solid var(--line)}
 #properties:empty {display:none}
 #properties {
   display:flex;align-items:center;flex:1;min-width:0;gap:5px;height:100%;

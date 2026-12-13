@@ -1,6 +1,6 @@
-import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=select1';
-import {editable, container, structural} from './layout.js?v=select1';
-import {snapRect} from './snap.js?v=select1';
+import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=history1';
+import {editable, container, structural} from './layout.js?v=history1';
+import {snapRect} from './snap.js?v=history1';
 
 const id=el=>el?.dataset.editpageId;
 const rect=el=>{
@@ -160,7 +160,7 @@ export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,r
     suppressClick=false;
     if(!enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
     const {el,border}=hitTest(e);
-    if(e.target.isContentEditable && !border && !e.shiftKey) return;
+    if(e.target.isContentEditable) return;
     if(border || e.shiftKey && el) {
       e.preventDefault();
       if(doc.activeElement?.isContentEditable) doc.activeElement.blur();
@@ -180,7 +180,8 @@ export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,r
     if(!enabled()) return;
     if(!drag) {
       const {el,border}=hitTest(e);
-      doc.documentElement.toggleAttribute('data-ep-move',border || (selected().length>1 && selected().includes(el)));
+      doc.documentElement.toggleAttribute('data-ep-move',!e.target.isContentEditable &&
+        (border || (selected().length>1 && selected().includes(el))));
       return;
     }
     if(drag.pointer!==e.pointerId) return;

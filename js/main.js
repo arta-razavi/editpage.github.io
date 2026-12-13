@@ -1,12 +1,13 @@
-import {hitTest,roots} from './selection.js?v=select1';
-import {toolbar} from './toolbar.js?v=select1';
-import {editText, editingCSS, labelIndex, settings} from './inline.js?v=select1';
+import {pageHistory} from './history.js?v=history1';
+import {hitTest,roots} from './selection.js?v=history1';
+import {toolbar} from './toolbar.js?v=history1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=history1';
 import {starterFiles,pushStarter} from './starter.js';
-import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=select1';
-import {enableMovement, enableResize, dropAt} from './move.js?v=select1';
-import {component, labels, restyle, names, disclosureCSS} from './components.js?v=select1';
-import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout} from './layout.js?v=select1';
-import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=select1';
+import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=history1';
+import {enableMovement, enableResize, dropAt} from './move.js?v=history1';
+import {component, labels, restyle, names, disclosureCSS} from './components.js?v=history1';
+import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout} from './layout.js?v=history1';
+import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=history1';
 
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -112,6 +113,7 @@ navigator.serviceWorker?.addEventListener('message', async (e) => {
 function openPublished() {
   clearInterval(readyTimer);
   showingPublished = true;
+  changes.ready();
   selectItem(null);
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
   frame.src = publishedUrl;
@@ -142,6 +144,7 @@ async function open(path,hash='') {
 }
 
 function mark() {
+  changes.refresh();
   $('#export').disabled = !draft(S.page);
   $('#push').disabled = !draft(S.page);
   statusDot();
@@ -203,7 +206,7 @@ function place(div, el) {
   div.style.borderRadius=el.ownerDocument.defaultView.getComputedStyle(el).borderRadius;
   if(div===pick) {
     const type=el.dataset.editpageType;
-    div.classList.toggle('resizable',!structural(type) && !(type==='text' && el.querySelector('[data-ep-editor]')));
+    div.classList.toggle('resizable',!structural(type) && !el.querySelector('[data-ep-editor]'));
     div.classList.toggle('compact',r.width<46||r.height<28);
   }
   const parent=el.parentElement.closest('[data-editpage-main],[data-editpage-region],[data-editpage-type=window],[data-editpage-type=toggle]');
@@ -293,6 +296,7 @@ function connectPreview() {
   selectItem(null); mark();
   if(previous!==S.page) loadTheme(S.page).catch(err=>say(err.message,true));
   say('');
+  doc.addEventListener('keydown',changes.shortcut);
   doc.addEventListener('keydown',selectionKey);
   doc.addEventListener('keydown',escapeResize);
   doc.addEventListener('mouseover',e=>{
@@ -325,8 +329,12 @@ function connectPreview() {
       }
       return;
     }
-    e.preventDefault(); e.stopPropagation();
     const {el,border}=hitTest(e);
+    if(e.target.isContentEditable && (!border || !doc.getSelection().isCollapsed || e.shiftKey)) {
+      if(e.target.closest('a,summary')) e.preventDefault();
+      return;
+    }
+    e.preventDefault(); e.stopPropagation();
     if(e.shiftKey && el && !structural(el.dataset.editpageType)) {
       const items=S.items.filter(n=>!structural(n.dataset.editpageType));
       const next=items.includes(el)?items.filter(n=>n!==el):roots([...items,el]);
@@ -338,18 +346,23 @@ function connectPreview() {
       selectItem(el);
       return;
     }
-    if(e.target.isContentEditable) return;
-    const index=labelIndex(el,e.target);
-    selectItem(el,index);
-    if(!el) return;
-    const type=el.dataset.editpageType;
-    if(type==='toggle' && e.target.closest('summary')) el.open=true;
-    const onLabel=e.target!==el || !el.querySelector('[data-editpage-text]');
-    if(onLabel || type==='text' || (structural(type) && !el.querySelector(':scope > strong'))) {
-      beginTyping(el,{target:e.target,point:e});
-    }
-    redraw();
+    selectItem(el,labelIndex(el,e.target));
   }, true);
+  doc.addEventListener('dblclick',e=>{
+    if(!$('#select').checked || e.ctrlKey || e.metaKey || e.shiftKey || e.target.isContentEditable) return;
+    const el=editable(e.target);
+    if(!el || ['window','image'].includes(el.dataset.editpageType)) return;
+    const type=el.dataset.editpageType;
+    // Blank space within a region or between toolbar items has no label.
+    if(type==='toolbar' && !e.target.closest('button,a')) return;
+    if(type==='toggle' && !e.target.closest('summary,[data-editpage-text]') &&
+       el.querySelector(':scope > summary [data-editpage-text]')) return;
+    if(structural(type) && e.target===el && el.querySelector(':scope > strong')) return;
+    e.preventDefault();
+    selectItem(el,labelIndex(el,e.target));
+    beginTyping(el,{target:e.target,point:e});
+  },true);
+  changes.ready();
   restoreSelection();
 }
 function follow(link) {
@@ -520,8 +533,54 @@ function sourceText() {
   if(!original) throw Error('Could not read this page. Pull the repository and try again.');
   return new TextDecoder().decode(original);
 }
-function storeDraft(html) {
+const changes=pageHistory({
+  key:()=>S.page && draftKey(S.page),undo:$('#undo'),redo:$('#redo'),report:say,
+  capture:capturePage,restore:restorePage
+});
+document.addEventListener('keydown',changes.shortcut);
+function capturePage(html=sourceText(),caret=textSelection(frame.contentDocument?.activeElement)) {
+  const doc=frame.contentDocument;
+  const ids=S.items.map(el=>el.dataset.editpageId);
+  const opened=[],positions=[];
+  if(doc) {
+    for(const el of doc.querySelectorAll('[data-editpage-id],[data-editpage-main]')) {
+      const id=el.dataset.editpageId || '';
+      if(el.open) opened.push(id);
+      if(el.scrollLeft || el.scrollTop) positions.push([id,el.scrollLeft,el.scrollTop]);
+    }
+  }
+  return {html,ids,index:selectedIndex,opened,positions,caret,scroll:doc?.defaultView.scrollY || 0};
+}
+function restorePage(snapshot) {
+  const key=draftKey(S.page), original=S.cache.get(S.page);
+  if(original && new TextDecoder().decode(original)===snapshot.html) localStorage.removeItem(key);
+  else localStorage.setItem(key,snapshot.html);
+  // Undoing a layout change must not roll back another page's preset choices.
+  if(snapshot.theme && localStorage.getItem(repoThemeKey())===snapshot.theme.from) {
+    if(snapshot.theme.to===null) localStorage.removeItem(repoThemeKey());
+    else localStorage.setItem(repoThemeKey(),snapshot.theme.to);
+  }
+  const editing=frame.contentDocument?.activeElement;
+  const resume=editing?.hasAttribute('data-ep-editor') &&
+    editable(editing)?.dataset.editpageId===snapshot.ids[0];
+  pendingSelection={...snapshot,caret:resume?snapshot.caret:null};
+  open(S.page);
+}
+// Use one undo step for repeated input from the same control, without
+// retaining detached controls or entire preview documents in history.
+const inputGroups=new WeakMap();
+function inputGroup() {
+  const control=document.activeElement;
+  if(!control?.matches(':is(#theme, #properties) input:not([type=checkbox],[type=radio])')) return null;
+  if(!inputGroups.has(control)) inputGroups.set(control,Symbol());
+  return inputGroups.get(control);
+}
+function storeDraft(html,previous,{merge=inputGroup(),caret,theme}={}) {
+  if(previous===html) return;
+  const before=capturePage(previous,caret);
+  if(theme) before.theme={from:JSON.stringify(theme),to:localStorage.getItem(repoThemeKey())};
   localStorage.setItem(draftKey(S.page),html);
+  changes.record(before,merge);
   if($('#export').disabled) mark();
   else statusDot();
 }
@@ -530,7 +589,7 @@ const showTheme=themeControls(themeForm,values=>{
   try {
     const source=sourceText(),previous=pageTheme;
     const html=writeTheme(restyleLayout(source,previous,values),values);
-    storeDraft(html);
+    storeDraft(html,source,{theme:values});
     pageTheme=values;
     localStorage.setItem(repoThemeKey(),JSON.stringify(values));
     const doc=frame.contentDocument;
@@ -576,10 +635,11 @@ function replaceControl(current,source) {
   return next;
 }
 let pendingSelection,selectedIndex=0;
-function saveLayout(change,{typing=false}={}) {
+function saveLayout(change,{typing=false,merge,caret}={}) {
   try {
-    const result=updateLayout(sourceText(),change);
-    storeDraft(writeTheme(result.source,pageTheme,true));
+    const source=sourceText();
+    const result=updateLayout(source,change);
+    storeDraft(writeTheme(result.source,pageTheme,true),source,{merge,caret});
     $('#select').checked=true;
     const doc=frame.contentDocument,el=S.sel;
     // Keep the iframe, selection, scroll position and undo history while typing.
@@ -610,7 +670,7 @@ function saveLayout(change,{typing=false}={}) {
       }
       redraw();
     } else {
-      pendingSelection={id:result.id,ids:result.ids,focus:!change.id,index:change.id?selectedIndex:0};
+      pendingSelection={id:result.id,ids:result.ids,index:change.id?selectedIndex:0};
       open(S.page);
     }
     return true;
@@ -620,6 +680,12 @@ function restoreSelection(){
   const pending=pendingSelection;
   pendingSelection=null;
   if(!pending) return;
+  const doc=frame.contentDocument;
+  if(pending.positions) {
+    for(const id of pending.opened) findItem(doc,id)?.setAttribute('open','');
+    for(const [id,x,y] of pending.positions) (id?findItem(doc,id):doc.querySelector('[data-editpage-main]'))?.scrollTo(x,y);
+    doc.defaultView.scrollTo(0,pending.scroll);
+  }
   const items=(pending.ids || [pending.id]).map(id=>findItem(frame.contentDocument,id)).filter(Boolean);
   const [el]=items;
   if(!el) return;
@@ -627,8 +693,8 @@ function restoreSelection(){
     if(parent.matches('details')) parent.open=true;
   }
   selectMany(items,pending.index);
-  el.scrollIntoView({block:'nearest',inline:'nearest'});
-  if(pending.focus && !pending.ids) beginTyping(el,{selectAll:true});
+  if(pending.caret) beginTyping(el,{field:pending.caret.field,caret:pending.caret});
+  if(!pending.positions) el.scrollIntoView({block:'nearest',inline:'nearest'});
   redraw();
 }
 
@@ -645,9 +711,10 @@ function clearTool() {
 }
 function beginTyping(el,config) {
   if(!el) return;
-  editText(el,{...config,index:selectedIndex,redraw,save:options=>{
+  const merge=Symbol();
+  editText(el,{...config,index:selectedIndex,redraw,save:(options,caret)=>{
     if(S.sel!==el) return;
-    saveLayout({type:el.dataset.editpageType,id:el.dataset.editpageId,options,target:parentId(el)},{typing:true});
+    saveLayout({type:el.dataset.editpageType,id:el.dataset.editpageId,options,target:parentId(el)},{typing:true,merge,caret});
   }});
 }
 function editSelection(el,index=0) {
@@ -677,7 +744,6 @@ function editSelection(el,index=0) {
         const next={...current,labels:items,label:items.join(' | '),href:links.join('|')};
         if(saveLayout({id,type,options:next,target:parentId(S.sel)}) && S.sel) {
           selectItem(S.sel,delta===1?items.length-1:Math.min(index,items.length-1));
-          if(delta===1) beginTyping(S.sel,{selectAll:true});
         }
       }
     });
@@ -808,6 +874,7 @@ $('#push').onclick=async()=>{
       S.cache.set(page,data.buffer);
       if(current && current!==html)localStorage.setItem(draftKey(page),current);
       localStorage.removeItem(key);
+      changes.rebase(key,draftKey(page));
       if(S.page===page && current===html) selectItem(null);
     }
   }catch(error){say(error.message,true);}

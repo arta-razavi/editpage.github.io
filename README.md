@@ -18,7 +18,7 @@ Drag from empty space around the items you want to select. Each fully enclosed i
 
 Drag any selected item to move the whole selection. Items from one region can move together into another region that has room. If you select items across several regions, each stays in its own region. **Escape** cancels a drag or clears a group. Press **Delete** or choose **Delete** in the toolbar to remove the group.
 
-For a text box or text link, click near the edge to select the box. Click inside to edit the text. **Escape** finishes typing and leaves the box selected.
+Click anywhere on a text box or text link to select it. You can also grab the edge of a borderless box to move it.
 
 ## Align and resize
 
@@ -30,14 +30,20 @@ Hold **Shift** to skip alignment while keeping minimum margins. Press **Escape**
 
 ## Edit text and formatting
 
-Click **Add** and choose a component to place it immediately. Click text in the preview and type. **Shift+Enter** inserts a line break. **Enter** or **Escape** finishes typing. Changes save automatically to the local draft.
+Click **Add** and choose a component to place it immediately. Double-click a word in the preview to edit it. Drag across the text to select characters, then type to replace them. **Shift+Enter** inserts a line break. **Enter** or **Escape** finishes typing. Changes save automatically to the local draft.
 
 The top toolbar follows the selection. Scroll sideways with the mouse wheel or trackpad to reach more controls. Menus open over the page.
 
 - **B** or **Ctrl+B** toggles bold for the selected element. Text boxes, links, buttons, toolbar items, headers, sidebars and toggle lists use the same base text component. Nested controls keep their own formatting.
 - In **Page Style**, define the Primary and Secondary fonts and the Primary, Secondary and Tertiary sizes and colours. Changing a preset updates the elements using it on the current page. Choose **Custom** in the toolbar to see the actual font or size, use a saved extra preset or set an individual value.
 - Use the swatches to set text, background and outline colours. **No outline** hides the border. **Page default** follows **Show button outlines** for buttons, toggle lists and toolbars. The selection border belongs to the editor.
-- Click a toggle label to edit it and reveal its contents. Use **Description** to add text to an empty list or sidebar. Click a toolbar item to change its label or link. Use **+** and **−** to add or remove items.
+- Double-click a toggle label to edit it. **Ctrl+click** opens or closes the list. Use **Description** to add text to an empty list or sidebar. Click a toolbar item to change its link or double-click its text to rename it. Use **+** and **−** to add or remove items.
+
+## Undo and redo
+
+Use the two arrows at the left of the toolbar. **Ctrl+Z** undoes an edit. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. On Mac, use **Command** in place of **Ctrl**.
+
+Continuous typing, moving a group and deleting a selection each take one step. Each page has its own history until you refresh or close the tab. Undo and Redo change only the local draft. To publish a restored version, use **Push page**.
 
 ## Link and publish pages
 

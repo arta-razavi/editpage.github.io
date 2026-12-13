@@ -1,8 +1,8 @@
-import {labels, linkedText} from './components.js?v=select1';
+import {labels, linkedText} from './components.js?v=history1';
 
 export const editingCSS=`
 [data-editpage-id] {touch-action:none;user-select:none;cursor:pointer}
-[data-editpage-text] {cursor:text}
+[data-editpage-text] {cursor:default}
 html[data-ep-move],html[data-ep-move] * {cursor:move!important}
 [data-editpage-main],[data-editpage-region] {user-select:none}
 [data-editpage-text]:empty {display:inline-block;min-width:1ch;min-height:1.4em}
@@ -53,7 +53,20 @@ function slotFor(el,target,index,field) {
   return slot;
 }
 
-export function editText(el,{target,point,index=0,field='label',selectAll=false,save,redraw}) {
+// A history entry must not retain a live Range or an iframe document.
+export function textSelection(slot) {
+  if(!slot?.hasAttribute('data-ep-editor')) return;
+  const selection=slot.ownerDocument.getSelection();
+  if(!selection.rangeCount || !slot.contains(selection.anchorNode)) return;
+  const range=selection.getRangeAt(0);
+  const prefix=slot.ownerDocument.createRange();
+  prefix.selectNodeContents(slot);
+  prefix.setEnd(range.startContainer,range.startOffset);
+  const start=prefix.toString().length;
+  return {field:slot.dataset.editpageText,start,end:start+range.toString().length};
+}
+
+export function editText(el,{target,point,index=0,field='label',selectAll=false,caret,save,redraw}) {
   const slot=slotFor(el,target,index,field);
   if(!slot || slot.isContentEditable) return;
   const doc=el.ownerDocument, type=el.dataset.editpageType;
@@ -70,7 +83,10 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
   const selection=doc.getSelection();
   const range=doc.createRange();
   range.selectNodeContents(slot);
-  if(!selectAll) {
+  if(caret && slot.firstChild) {
+    range.setStart(slot.firstChild,Math.min(caret.start,content.length));
+    range.setEnd(slot.firstChild,Math.min(caret.end,content.length));
+  } else if(!selectAll) {
     range.collapse(false);
     const caret=point && (doc.caretPositionFromPoint?.(point.clientX,point.clientY) ||
       doc.caretRangeFromPoint?.(point.clientX,point.clientY));
@@ -80,15 +96,27 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
       range.collapse(true);
     }
   }
+  if(point && range.startContainer.nodeType===Node.TEXT_NODE && Intl.Segmenter) {
+    const node=range.startContainer, offset=range.startOffset;
+    // Select a word on entry. Subsequent clicks and drags use native editing.
+    const words=new Intl.Segmenter(undefined,{granularity:'word'}).segment(node.data);
+    const word=words.containing(Math.min(offset,node.length-1));
+    if(word?.isWordLike) {
+      range.setStart(node,word.index);
+      range.setEnd(node,word.index+word.segment.length);
+    }
+  }
   selection.removeAllRanges();
   selection.addRange(range);
+  let before;
+  slot.onbeforeinput=()=>{before=textSelection(slot);};
   slot.oninput=()=>{
     const o=settings(el), value=slot.textContent;
     if(type==='toolbar') {
       o.labels=labels(o);o.labels[index]=value;
       o.label=o.labels.join(' | ');
     } else o[field]=value;
-    save(o);
+    save(o,before);
   };
   slot.onkeydown=e=>{
     if(e.isComposing || (e.key!=='Enter' && e.key!=='Escape')) return;
@@ -97,7 +125,7 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
     else slot.blur();
   };
   slot.onblur=()=>{
-    slot.oninput=slot.onkeydown=slot.onblur=null;
+    slot.onbeforeinput=slot.oninput=slot.onkeydown=slot.onblur=null;
     const value=slot.textContent;
     for(const name of ['contenteditable','data-ep-editor','role','aria-label','aria-multiline']) slot.removeAttribute(name);
     slot.replaceChildren();
