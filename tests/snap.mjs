@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import {snapRect} from '../js/snap.js';
+
+const box={left:20,top:20,width:960,height:760};
+const rect=(left,top,width=80,height=40)=>({left,top,width,height});
+const place=(want,peers,extra={})=>snapRect({want,box,peers,occupied:peers,gap:12,...extra});
+
+// Distant peers can align across empty space even with different dimensions.
+const far=rect(100,100);
+assert.equal(place(rect(750,105),[far]).rect.top,100);
+assert.equal(place(rect(750,63,80,80),[far]).rect.top,60);
+assert.equal(place(rect(750,81,80,80),[far]).rect.top,80);
+assert.equal(place(rect(96,560),[far]).rect.left,100);
+assert.equal(place(rect(62,560,120),[far]).rect.left,60);
+assert.equal(place(rect(78,560,120),[far]).rect.left,80);
+
+// Repeated gutters work forwards, backwards and between unequal objects.
+const pair=[rect(250,200),rect(400,200,120)];
+assert.equal(place(rect(595,200),pair).rect.left,590);
+assert.equal(place(rect(98,200),pair).rect.left,100);
+const between=place(rect(322,200,100),[rect(140,200),rect(520,200)]);
+assert.equal(between.rect.left,320);
+assert.equal(between.lines.filter(line=>line.spacing).length,2);
+assert.equal(place(rect(100,404),[far,rect(100,250)]).rect.top,400);
+
+// Resize towards a distant edge or match dimensions without moving the
+// opposite edge. Extending a row with a resize also matches its gap.
+assert.equal(place(rect(40,600,137),[far],{edge:'e'}).rect.width,140);
+assert.equal(place(rect(360,405,82,43),[far],{edge:'se'}).rect.width,80);
+assert.equal(place(rect(360,405,82,43),[far],{edge:'se'}).rect.height,40);
+assert.equal(place(rect(594,200,106),pair,{edge:'w'}).rect.left,590);
+assert.equal(place(rect(594,200,106),pair,{edge:'w'}).rect.width,110);
+
+// Shift bypasses magnets, never the page margin or sibling clearance.
+assert.deepEqual(place(rect(750,104),[far],{free:true}),{rect:rect(750,104),lines:[]});
+assert.equal(place(rect(0,100),[],{free:true}).rect.left,20);
+assert.equal(place(rect(180,100),[far],{free:true}).rect.left,192);
+assert.equal(place(rect(20,100,100),[far],{edge:'e',free:true}).rect.width,68);
+console.log('PASS: magnetic alignment, matching sizes, equal spacing, Shift and clearance');

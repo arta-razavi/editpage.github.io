@@ -1,5 +1,5 @@
-import {choices, styledOptions} from './theme.js?v=inline1';
-import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=inline1';
+import {choices, styledOptions} from './theme.js?v=snap1';
+import {component, disclosureCSS, names, restyle, linkedText} from './components.js?v=snap1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -27,7 +27,7 @@ export function parentId(el) {
 
 // The same CSS goes into the downloaded HTML. Grid reserves the rail tracks,
 // flex wrapping and gaps enforce spacing even after text or viewport changes.
-const layoutCSS = `
+export const layoutCSS = `
 body:has(> [data-editpage-layout]) {margin:0}
 [data-editpage-layout] {
   --ep-edge:var(--ep-margin,24px); --ep-space:var(--ep-gap,12px);
@@ -69,6 +69,17 @@ body:has(> [data-editpage-layout]) {margin:0}
 }
 [data-editpage-layout] [data-editpage-id] {position:static; margin:0; flex-shrink:0}
 [data-editpage-type=window]:has(> [data-editpage-id]) {padding:var(--ep-space)!important}
+[data-editpage-layout] [data-editpage-grid] {
+  display:grid;grid-template-columns:var(--ep-columns);grid-template-rows:var(--ep-lines);
+  align-items:start;justify-items:start;align-content:start;gap:0;
+}
+[data-editpage-grid] > [data-editpage-row] {display:contents}
+[data-editpage-grid] > :not([data-editpage-row]),[data-editpage-grid] > [data-editpage-row] > [data-editpage-id] {
+  --ep-col:1 / -1;--ep-line:auto;--ep-after:0px;--ep-below:0px;--ep-extra:0px;
+  grid-column:var(--ep-col);grid-row:var(--ep-line);
+  margin:var(--ep-extra) var(--ep-after) var(--ep-below) 0!important;
+  max-width:max(0px,calc(100% - var(--ep-after,0px)))!important;min-width:0;
+}
 @container (max-width:480px) {
   [data-editpage-row] > [data-editpage-id] {--ep-indent:0px}
 }
@@ -96,8 +107,7 @@ function dock(root, el) {
   else if (side === 'left') root.querySelector('[data-editpage-main]').before(el);
   else root.append(el);
 }
-function rowFor(root, point) {
-  const list = rows(root);
+function rowFor(list, point) {
   if (!point && list.lastElementChild) return list.lastElementChild;
   if (point?.row != null && list.children[point.row]) return list.children[point.row];
   const row = document.createElement('div');
@@ -106,10 +116,76 @@ function rowFor(root, point) {
   list.insertBefore(row,list.children[point?.beforeRow] || null);
   return row;
 }
+// A positioned region is a CSS grid. Each distinct start creates a track.
+// Spanning up to the next obstacle keeps empty space where the user put it,
+// and lets longer text or an expanded list push later rows down safely.
+const placement=['--ep-col','--ep-line','--ep-after','--ep-below'];
+const tracks=['--ep-columns','--ep-lines'];
+function copyProperties(old,next,properties) {
+  for(const name of properties) {
+    const value=old.style.getPropertyValue(name);
+    if(value) next.style.setProperty(name,value);
+  }
+}
+function arrange(area,el,point) {
+  const children=[...area.children].filter(n=>!n.matches(item));
+  const entries=point.entries.map(p=>({...p,node:p.id ? findItem(area,p.id) : children[p.index]}))
+    .filter(p=>p.node && p.node!==el);
+  entries.push({...point.rect,node:el});
+  const starts=axis=>[...new Set([0,...entries.map(p=>p[axis])])].sort((a,b)=>a-b);
+  const xs=starts('left'),ys=starts('top');
+  // Offsets stay at the chosen pixel coordinates until the content stops
+  // fitting, then the columns share the available width proportionally.
+  const extent=Math.max(1,...entries.map(p=>p.left+p.width));
+  // Give the last control room for a short label before shrinking its
+  // neighbours. Keep a fraction of each track even on the smallest screen.
+  const reserve=Math.min(112,extent-xs.at(-1));
+  const cols=xs.slice(1).map((v,i)=>{
+    const d=v-xs[i],ratio=d/Math.max(1,extent-reserve);
+    // A small tolerance avoids accumulating fractional-pixel rounding on
+    // successive moves at the exact threshold for shrinking a column.
+    const responsive='calc('+(100*ratio)+'% - '+(reserve*ratio)+'px + 0.02px)';
+    return 'minmax(0,min('+d+'px,max('+(50*d/extent)+'%,'+responsive+')))';
+  });
+  const lines=ys.slice(1).map((v,i)=>'minmax(min-content,'+(v-ys[i])+'px)');
+  area.dataset.editpageGrid='';
+  area.style.setProperty('--ep-columns',[...cols,'minmax(0,1fr)'].join(' '));
+  area.style.setProperty('--ep-lines',[...lines,'auto'].join(' '));
+  for(const p of entries) {
+    let right=Infinity,bottom=Infinity;
+    for(const q of entries) {
+      if(q===p) continue;
+      if(q.top>=p.top+p.height+point.gap-.1) bottom=Math.min(bottom,q.top);
+      else if(p.top<q.top+q.height+point.gap-.1 && q.left>p.left) right=Math.min(right,q.left);
+    }
+    const s=p.node.style;
+    s.removeProperty('--ep-extra');
+    s.setProperty('--ep-col',(xs.indexOf(p.left)+1)+' / '+(isFinite(right)?xs.indexOf(right)+1:-1));
+    s.setProperty('--ep-line',(ys.indexOf(p.top)+1)+' / '+(isFinite(bottom)?ys.indexOf(bottom)+1:-1));
+    s.setProperty('--ep-after',isFinite(right)?'var(--ep-space)':'0px');
+    s.setProperty('--ep-below',isFinite(bottom)?'var(--ep-space)':'0px');
+  }
+  // Keep keyboard navigation in reading order even after moving an item up.
+  const ordered=entries.filter(p=>p.node.matches(item)).sort((a,b)=>a.top-b.top||a.left-b.left);
+  if(area.hasAttribute('data-editpage-rows')) {
+    for(const p of ordered) rowFor(area,{}).append(p.node);
+  } else {
+    for(const p of ordered) area.append(p.node);
+  }
+}
 function put(root, el, target, point) {
   const host = findItem(root, target);
   if (target && (!container(host) || el.contains(host))) throw Error('Choose another region.');
-  const dest = container(host) || rowFor(root,point);
+  const area=container(host) || rows(root);
+  for(const k of [...placement,'--ep-extra']) el.style.removeProperty(k);
+  if(point?.rect) {
+    el.style.removeProperty('--ep-x');
+    el.style.removeProperty('--ep-width');
+    arrange(area,el,point);
+    return;
+  }
+  if(area.hasAttribute('data-editpage-grid')) el.style.setProperty('--ep-extra','var(--ep-space)');
+  const dest = container(host) || rowFor(area,point);
   const before = findItem(root, point?.before);
   el.style.removeProperty('--ep-x');
   el.style.removeProperty('--ep-width');
@@ -203,6 +279,16 @@ function openLayout(source) {
 }
 
 function keepChildren(old, next) {
+  copyProperties(old,next,[...placement,'--ep-extra']);
+  const oldArea=container(old), newArea=container(next);
+  if(oldArea?.hasAttribute('data-editpage-grid') && newArea) {
+    newArea.dataset.editpageGrid='';
+    copyProperties(oldArea,newArea,tracks);
+    for(const child of newArea.children) {
+      const previous=[...oldArea.children].find(n=>!n.matches(item) && n.tagName===child.tagName);
+      if(previous) copyProperties(previous,child,placement);
+    }
+  }
   const type = old.dataset.editpageType;
   if (structural(type)) {
     const defaults = component(type,JSON.parse(old.dataset.editpageOptions));
@@ -262,14 +348,14 @@ export function updateLayout(source, {type,id,options,target='',point,remove=fal
   }
   if (move) {
     if (!structural(old.dataset.editpageType)) put(root,old,target,point);
-    return {source:save(),id};
+    return {source:save(),id,element:old};
   }
   const el = makeItem(type,options,id || crypto.randomUUID());
   if (old) keepChildren(old,el);
   if (structural(type)) {
     old?.remove();
     dock(root,el);
-  } else if (old && parentId(old) === target) old.replaceWith(el);
+  } else if (old && !point && parentId(old) === target) old.replaceWith(el);
   else {
     put(root,el,target,point);
     old?.remove();

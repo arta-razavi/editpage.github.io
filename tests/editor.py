@@ -181,17 +181,20 @@ def run(page):
     assert rect(left)["right"] == rect(main)["left"]
     panel("Add")
 
-    def drop(kind, region, x, y):
+    def drop(kind, region, x, y, free=False):
         start = loc("#elements").get_by_text(kind, exact=True)
         data = page.evaluate_handle("new DataTransfer()")
         start.dispatch_event("dragstart", {"dataTransfer": data})
         target = inside(region).bounding_box()
-        command(
-            lambda: loc("#drop-layer").dispatch_event(
-                "drop", {"dataTransfer": data, "clientX": target["x"] + x, "clientY": target["y"] + y}
-            )
-        )
+        event = {"dataTransfer": data, "clientX": target["x"] + x, "clientY": target["y"] + y, "shiftKey": free}
+        loc("#drop-layer").dispatch_event("dragover", event)
+        assert loc("#guides .ghost").is_visible()
+        marks = loc("#guides .measure").count()
+        if free:
+            assert loc("#guides .rule").count() == 0
+        command(lambda: loc("#drop-layer").dispatch_event("drop", event))
         data.dispose()
+        return marks
 
     drop("Toolbar", header, 180, 15)
     assert inside(header + " nav").count() == 1
@@ -223,7 +226,7 @@ def run(page):
     inside("#original").click()
     assert loc("#pick").is_hidden() and props.inner_text() == ""
 
-    def move(css, target, offset):
+    def move(css, target, offset, reload=True):
         src = inside(css).bounding_box()
         dest = rect(target)
         page.mouse.move(src["x"] + 8, src["y"] + 8)
@@ -241,7 +244,10 @@ def run(page):
                 "pointerType": "mouse",
             },
         )
-        command(page.mouse.up)
+        if reload:
+            command(page.mouse.up)
+        else:
+            page.mouse.up()
 
     move(two, left, (10, 150))
     assert inside(left + " button").inner_text() == "Second"
@@ -516,10 +522,100 @@ def run(page):
     exported.locator(toggle + " summary").click()
     assert exported.locator(toggle + " a").is_visible()
     exported.close()
+    # The pointer guide and the exported layout must agree in both axes.
+    panel("Pages")
+    loc("#new-page").click()
+    path.fill("Alignment")
+    command(loc("#create-page button").first.click)
+    assert loc(".topbar").evaluate("""e => getComputedStyle(e).backgroundColor ===
+        getComputedStyle(document.querySelector('#left')).backgroundColor""")
+    assert not loc(".topbar").inner_text()
+    panel("Page Style")
+    loc("#theme [name=margin]").fill("24")
+    loc("#theme [name=gap]").fill("12")
+
+    def resize(edge, dx, dy, cancel=False):
+        handle = loc('#pick [data-edge="' + edge + '"]')
+        pos = handle.bounding_box()
+        x, y = pos["x"] + pos["width"] / 2, pos["y"] + pos["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x+dx, y+dy)
+        assert loc("#guides .size-label").is_visible()
+        bounds = loc("#guides .ghost").bounding_box()
+        if cancel:
+            page.keyboard.press("Escape")
+        page.mouse.up()
+        assert loc("#guides").is_hidden()
+        return bounds
+
+    def item(title):
+        return '[data-editpage-type=button]:has-text("' + title + '")'
+
+    add("Sidebar", "A wide navigation sidebar")
+    drop("Button", left, 64, 200)
+    type_text("First")
+    drop("Button", left, 67, 300)
+    type_text("Second")
+    assert drop("Button", left, 67, 403) >= 2
+    type_text("Third")
+    for title, top in [("First", 200), ("Second", 300), ("Third", 400)]:
+        assert rect(item(title))["top"] == top and rect(item(title))["left"] == 64
+    third = rect(item("Third"))
+    resize("e", rect(item("Second"))["width"] - third["width"] + 3, 0)
+    assert abs(rect(item("Third"))["right"] - rect(item("Second"))["right"]) < 0.1
+    resize("e", 30, 0, cancel=True)
+    assert abs(rect(item("Third"))["right"] - rect(item("Second"))["right"]) < 0.1
+    drop("Button", left, 67, 94, free=True)
+    type_text("Top")
+    assert rect(item("Top"))["left"] == 67 and rect(item("Top"))["top"] == 94
+    assert rect(item("First"))["top"] == 200
+    drop("Button", main, 100, 203)
+    type_text("Alpha")
+    drop("Button", main, 500, 200)
+    type_text("Beta")
+    assert rect(item("Beta"))["top"] == rect(item("Alpha"))["top"] == 200
+    resize("se", 50, 50)
+    before = rect(item("Beta"))
+    resize("nw", -15, -30)
+    after = rect(item("Beta"))
+    assert after["width"] == before["width"] + 15 and after["height"] == before["height"] + 30
+    assert after["bottom"] == before["bottom"] and after["right"] == before["right"]
+    drop("Custom window", main, 110, 400)
+    win = main + " [data-editpage-type=window]"
+    resize("se", 100, 50)
+    assert rect(win)["width"] == 340 and rect(win)["height"] == 194
+    drop("Toolbar", main, 483, 400)
+    nav = main + " nav"
+    assert rect(nav)["left"] == rect(item("Beta"))["left"]
+    guide = resize("se", 30, 50)
+    assert rect(nav)["height"] == guide["height"] and rect(nav)["width"] == guide["width"]
+    shot("layout")
+    # Reposition an existing element in the same sidebar without refreshing it.
+    move(item("First"), left, (72, 538), reload=False)
+    assert rect(item("First"))["top"] == 530
+    assert rect(item("Second"))["top"] == 300
+    go("design.html")
+    go("Alignment.html")
+    assert rect(item("First"))["top"] == 530
+    assert rect(win)["width"] == 340
+    assert rect(nav)["height"] == guide["height"]
+    panel("Repository")
+    with page.expect_download() as download:
+        loc("#export").click()
+    saved = Path(download.value.path()).read_text()
+    assert 'id="guides"' not in saved and "data-edge=" not in saved
+    exported = page.context.new_page()
+    exported.set_viewport_size({"width": 1085, "height": 858})
+    exported.set_content(saved)
+    assert exported.locator(item("First")).bounding_box()["y"] == 530
+    assert exported.locator(win).bounding_box()["width"] == 340
+    exported.close()
     assert not errors, errors
     print(
         "PASS: selection, pages, draft restoration, links, layout, margins, moving, deletion, push payloads, "
-        "inline editing, Shift+Enter, Ctrl+click, shared bold, scrolling toolbar, presets, outlines and toggles"
+        "inline editing, Shift+Enter, Ctrl+click, shared bold, scrolling toolbar, presets, outlines, toggles, "
+        "sidebar positions, snap guides, resize handles and exported layout"
     )
 
 

@@ -7,10 +7,18 @@ A browser-based visual editor for GitHub Pages.
 1. Open **Repository**, enter the repository name or URL, and choose **Pull site**.
 2. Open **Pages** to edit an existing HTML file or choose **New Page +**. Enter a name or a path such as `docs/about.html`. New pages start blank with the current page style.
 3. In **Add**, choose **Header** or **Sidebar**. The header stays at the top. You can have one sidebar on each side. Use **Side** to choose a free edge.
-4. Select a region before adding a control, drag a control into it, or use **Region** in the toolbar. Header contents wrap across the page and sidebar contents stack vertically. The main area uses rows that wrap as space changes.
+4. Select a region before adding a control, drag a control into it, or use **Region** in the toolbar. Click to add items in order, or drag to choose a position inside the region.
 5. Set **Primary margin** for the space inside each region and **Secondary margin** for the minimum gap between controls. The defaults are 24 px and 12 px.
 
 Only EditPage elements are selectable. Click the page background to clear the selection. **Delete** removes the selected item and moves the controls inside it to the main area. The key works normally while typing.
+
+## Align and resize
+
+Drag an element or drag from **Add**. The outline previews the drop position. Pink guides appear when edges or centres line up, including across the page. Short lines with end marks show equal gaps. Place two items, then drag a third near the next equal interval to extend the pattern.
+
+Select a control and drag a corner or side handle to resize it. Guides also help match another control’s width or height. Text controls grow enough to show their content. **Fit to contents** restores automatic sizing. Headers and sidebars size themselves around their contents.
+
+Hold **Shift** to skip alignment while keeping minimum margins. Press **Escape** to cancel a move or resize. Positions and sizes are saved in the page’s HTML and CSS. Handles and guides stay in the editor.
 
 ## Edit text and formatting
 
@@ -20,7 +28,7 @@ The top toolbar follows the selection. Scroll sideways with the mouse wheel or t
 
 - **B** or **Ctrl+B** toggles bold for the selected element. Text boxes, links, buttons, toolbar items, headers, sidebars and toggle lists use the same base text component. Nested controls keep their own formatting.
 - In **Page Style**, define the Primary and Secondary fonts and the Primary, Secondary and Tertiary sizes and colours. Changing a preset updates the elements using it on the current page. Choose **Custom** in the toolbar to see the actual font or size, use a saved extra preset or set an individual value.
-- Use the swatches to set text, background and outline colours. **No outline** hides the border. **Page default** follows **Show button outlines** for buttons, toggle lists and toolbars. The blue selection border belongs to the editor.
+- Use the swatches to set text, background and outline colours. **No outline** hides the border. **Page default** follows **Show button outlines** for buttons, toggle lists and toolbars. The selection border belongs to the editor.
 - Click a toggle label to edit it and reveal its contents. Use **Description** to add text to an empty list or sidebar. Click a toolbar item to change its label or link. Use **+** and **−** to add or remove items.
 
 ## Link and publish pages
@@ -37,4 +45,4 @@ Drafts stay in this browser until you push them. Use **Repository → Push page*
 
 ## Testing
 
-Run `python tests/editor.py` with Python Playwright and Chromium installed. Set `CHROMIUM` to use a specific browser executable. The test serves the editor on localhost and mocks GitHub reads and writes.
+Run `node tests/snap.mjs` with Node 22 or newer to check alignment and spacing. Run `python tests/editor.py` with Python Playwright and Chromium installed. Set `CHROMIUM` to use a specific browser executable. The test serves the editor on localhost and mocks GitHub reads and writes.

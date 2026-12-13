@@ -87,7 +87,7 @@ function edge(type,o) {
 }
 export const labels=o=>o.labels || (o.label || '').split('|').map(label=>label.trim());
 export function component(type, options = {}) {
-  const o = {label:names[type],size:15,font,color:'#202433',bg:'#ffffff',width:240,height:144,...options};
+  const o = {label:names[type],size:15,font,color:'#202433',bg:'#ffffff',...options};
   o.bold=isBold(type,o);
   const text = textStyle(o);
   const box = {...text,backgroundColor:o.bg,...buttonStyle(o),borderRadius:o.radiusMode?'var(--ep-'+(o.radiusMode==='secondary'?'secondary':'primary')+', '+(Number(o.radius)||0)+'px)':'6px'};
@@ -102,7 +102,7 @@ export function component(type, options = {}) {
     const links=(o.href || '').split('|');
     items.forEach((label,i)=>{
       if(i) el.append(' | ');
-      el.append(component('text',{...o,buttonMode:true,filled:false,label,href:(links[i]||'').trim()}));
+      el.append(component('text',{...o,width:null,height:null,buttonMode:true,filled:false,label,href:(links[i]||'').trim()}));
     });
   } else if (type === 'header' || type === 'sidebar') {
     const header = type === 'header';
@@ -131,7 +131,7 @@ export function component(type, options = {}) {
     }
     el.append(summary,body);
   } else if (type === 'window' || type === 'image') {
-    el=node(type==='window'?'div':'figure',{...box,width:o.width+'px',height:o.height+'px',maxWidth:'100%',margin:'0',padding:'0',overflow:type==='window'?'auto':'hidden'});
+    el=node(type==='window'?'div':'figure',{...box,width:(o.width || 240)+'px',height:(o.height || 144)+'px',maxWidth:'100%',margin:'0',padding:'0',overflow:type==='window'?'auto':'hidden'});
     if(type==='image' && o.src) {
       const img=node('img',{width:'100%',height:'100%',objectFit:'contain'});
       img.setAttribute('src',destination(o.src,true)); img.alt=o.label; el.append(img);
@@ -139,6 +139,11 @@ export function component(type, options = {}) {
   } else {
     el=node('p',{...text,backgroundColor:o.filled?o.bg:'transparent',margin:'0'});
     el.append(baseText(o,'label',true));
+  }
+  if(['button','toolbar','text','toggle'].includes(type) && (o.width || o.height)) {
+    if(o.width) el.style.width=o.width+'px';
+    if(o.height) el.style.minHeight=o.height+'px';
+    if(type==='button') Object.assign(el.style,{display:'inline-flex',justifyContent:'center',alignItems:'center'});
   }
   return el;
 }

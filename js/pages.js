@@ -1,4 +1,4 @@
-import { writeTheme } from './theme.js?v=inline1';
+import { writeTheme } from './theme.js?v=snap1';
 
 export const isHtml = path => /\.html?$/i.test(path);
 export const folder = path => path?.slice(0, path.lastIndexOf('/') + 1) || '';

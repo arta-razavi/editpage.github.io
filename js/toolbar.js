@@ -1,7 +1,7 @@
-import {defaultOutline, choices, families, groups, roles, roleCount, styledOptions} from './theme.js?v=inline1';
-import {container, editable, parentId, structural} from './layout.js?v=inline1';
-import {names, isBold} from './components.js?v=inline1';
-import {isHtml, pageLink} from './pages.js?v=inline1';
+import {defaultOutline, choices, families, groups, roles, roleCount, styledOptions} from './theme.js?v=snap1';
+import {container, editable, parentId, structural} from './layout.js?v=snap1';
+import {names, isBold} from './components.js?v=snap1';
+import {isHtml, pageLink} from './pages.js?v=snap1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline'};
 const pair=(value,label)=>[value,label];
@@ -228,6 +228,12 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
   }
   if(type==='window' || type==='image') {
     dimension('width','Width');dimension('height','Height');
+  }
+  if(!structural(type) && type!=='image' && type!=='window' && (fields.width||fields.height)) {
+    action(group(bar,'Dimensions'),'Fit to contents','Fit to contents',()=>{
+      delete fields.width;delete fields.height;
+      save();
+    });
   }
   if(type==='image') {
     for(const [key,label] of [['src','Image URL'],['label','Alt text']]) {
