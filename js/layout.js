@@ -1,8 +1,8 @@
-import {installSidebars} from './sidebar.js?v=rail1';
+import {installSidebars} from './sidebar.js?v=icononly1';
 import {iconStyles} from './icons.js?v=menus1';
 import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=icons1';
 import {choices, styledOptions} from './theme.js?v=rail1';
-import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=top1';
+import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=icononly1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.

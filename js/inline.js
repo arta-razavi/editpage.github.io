@@ -1,6 +1,6 @@
 import {paintText,editColours,setOffsets} from './textColours.js';
 import {bulleted,formatLines} from './bullets.js?v=ink1';
-import {labels, linkedText} from './components.js?v=top1';
+import {labels, linkedText} from './components.js?v=icononly1';
 
 export const editingCSS=`
 [data-editpage-type=divider] {position:relative!important;cursor:move}

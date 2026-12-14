@@ -32,7 +32,7 @@ export function installSidebars(doc,redraw=()=>{}) {
   function resize(handle,width) {
     const panel=handle.parentElement;
     const max=view.innerWidth*(doc.querySelectorAll('aside[data-editpage-region]').length>1 ? .31 : .44);
-    const min=panel.hasAttribute('data-ep-collapsible')?Math.min(168,view.innerWidth*.4):52;
+    const min=52;
     width=Math.round(Math.max(min,Math.min(max,width)));
     panel.style.setProperty('--ep-resized',width+'px');
     handle.setAttribute('aria-valuemin',Math.round(min));
@@ -101,27 +101,24 @@ export const sidebarCSS=`
   padding-bottom:max(54px,var(--ep-edge));
 }
 [data-ep-collapse] {
-  position:absolute;bottom:0;inset-inline:16px;z-index:2;margin:0!important;
-  border-top:1px solid color-mix(in srgb,currentColor 20%,transparent);
+  position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:44px;z-index:2;margin:0!important;
+  border:0;border-radius:6px;
   font:500 13px/1.4 system-ui,sans-serif;color:inherit;overflow:hidden;
 }
 [data-editpage-type=sidebar] > :is([data-ep-grip],[data-ep-collapse]) {grid-area:auto}
-[data-ep-collapse]:not([open]) {inset-inline:8px}
 [data-ep-collapse] > summary {
-  display:flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap;
-  list-style:none;height:44px;padding:0 8px;user-select:none;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;
+  list-style:none;height:44px;padding:0;user-select:none;
 }
 [data-ep-collapse] > summary:hover {background:color-mix(in srgb,currentColor 7%,transparent)}
 [data-ep-collapse] > summary::-webkit-details-marker {display:none}
 [data-ep-collapse] svg {flex:none;opacity:.75;transition:transform .22s ease}
-[data-ep-collapse] span {overflow:hidden;text-overflow:ellipsis}
+/* Retain a state-specific name for screen readers. */
+[data-ep-collapse] span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 [data-ep-collapse][open] span:last-child,[data-ep-collapse]:not([open]) span:first-of-type {display:none}
-[data-ep-collapse]:not([open]) span:last-child {position:absolute;clip-path:inset(50%)}
-[data-ep-collapse]:not([open]) summary {justify-content:center;padding:0}
 [data-ep-collapse]:not([open]) svg,
 [data-editpage-region=right] > [data-ep-collapse][open] svg {transform:scaleX(-1)}
 [data-editpage-region=right] > [data-ep-collapse]:not([open]) svg {transform:none}
-[data-editpage-layout] [data-editpage-type=sidebar]:has(> [data-ep-collapse][open]) {min-width:min(168px,40vw)}
 [data-editpage-layout] [data-ep-collapsible]:has(> [data-ep-collapse]:not([open])) {
   width:auto;--ep-rail-edge:10px;padding-inline:var(--ep-rail-edge);
   grid-template-columns:var(--ep-small-columns,minmax(0,1fr));grid-template-rows:var(--ep-small-lines,auto);

@@ -1,4 +1,4 @@
-import {sidebarControls,sidebarCSS} from './sidebar.js?v=rail1';
+import {sidebarControls,sidebarCSS} from './sidebar.js?v=icononly1';
 import {paintText} from './textColours.js';
 // The editor chrome and the exported elements use the same native HTML factories.
 // Inline component styles travel with the HTML when it is downloaded.

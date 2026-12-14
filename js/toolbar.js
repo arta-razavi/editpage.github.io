@@ -4,8 +4,8 @@ import {swatches} from './textColours.js';
 import {marginMenu} from './margins.js?v=menus1';
 import {bulleted} from './bullets.js?v=ink1';
 import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=rail1';
-import {container, editable, parentId, structural} from './layout.js?v=top1';
-import {names, isBold} from './components.js?v=top1';
+import {container, editable, parentId, structural} from './layout.js?v=icononly1';
+import {names, isBold} from './components.js?v=icononly1';
 import {isHtml, pageLink} from './pages.js?v=insert1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline',radius:'Corners'};

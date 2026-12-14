@@ -1,4 +1,4 @@
-import {installSidebars} from './sidebar.js?v=rail1';
+import {installSidebars} from './sidebar.js?v=icononly1';
 import './dropdowns.js?v=menus1';
 import {installIcons} from './icons.js?v=menus1';
 import {editColours} from './textColours.js';
@@ -8,14 +8,14 @@ import {installPageEnd,pageScroller} from './scrolling.js?v=static1';
 import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
 import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=icons1';
 import {pageHistory} from './history.js?v=insert1';
-import {hitTest,roots} from './selection.js?v=top1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=top1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=top1';
+import {hitTest,roots} from './selection.js?v=icononly1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=icononly1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=icononly1';
 import {starterFiles,pushStarter} from './starter.js';
 import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=rail1';
-import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=top1';
-import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=top1';
-import {counterpart, migrateSidebar, setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=top1';
+import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=icononly1';
+import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=icononly1';
+import {counterpart, migrateSidebar, setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=icononly1';
 import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
 let toggleSidebar;
