@@ -3,9 +3,9 @@ import {iconPicker} from './icons.js?v=menus1';
 import {swatches} from './textColours.js';
 import {marginMenu} from './margins.js?v=menus1';
 import {bulleted} from './bullets.js?v=ink1';
-import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=ink1';
-import {container, editable, parentId, structural} from './layout.js?v=icons1';
-import {names, isBold} from './components.js?v=icons1';
+import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=rail1';
+import {container, editable, parentId, structural} from './layout.js?v=rail1';
+import {names, isBold} from './components.js?v=rail1';
 import {isHtml, pageLink} from './pages.js?v=insert1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline',radius:'Corners'};
@@ -53,23 +53,8 @@ function checkControl(bar,name,title,checked,change) {
 function staticControl(bar,checked,change) {
   checkControl(bar,'static','Static',checked,change);
 }
-function compactField(bar,fields,save) {
-  const holder=group(bar,'Collapsed label');
-  const field=input(holder,'compactLabel','Collapsed label','text',fields.compactLabel);
-  field.placeholder='Text or icon';
-  field.maxLength=80;
-  field.className='compact-input';
-  field.oninput=()=>{fields.compactLabel=field.value;save();};
-  iconPicker(holder,'Insert collapsed icon',()=>[field.selectionStart,field.selectionEnd],(icon,range)=>{
-    const [a,b]=range||[field.value.length,field.value.length];
-    field.setRangeText(icon,a,b,'end');
-    field.oninput();
-    field.focus();
-  });
-}
-
 // The toolbar and Page Style use the same ordered list of named presets.
-export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets,setMargins,colourSelection,changeColour,insertIcon,collapse}) {
+export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets,setMargins,colourSelection,changeColour,insertIcon,collapse,switchVersion}) {
   const type=el.dataset.editpageType;
   const doc=el.ownerDocument;
   const ids=choices(theme,type,options);
@@ -102,7 +87,7 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
     const holder=group(bar,title);
     const field=input(holder,name,title,'number',fields[name]);
     field.setAttribute('list','saved-lengths');
-    action(holder,'Add '+name+' preset','+',()=>{
+    action(holder,'Add '+title.toLowerCase()+' preset','+',()=>{
       addPreset('dimensions',field.valueAsNumber||120,item=>{
         fields[name]=item.value;
         save();
@@ -128,9 +113,9 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
       }
     });
   }
-  function colour(key,holder=group(bar,captions[key]),ink=null) {
+  function colour(key,holder=group(bar,type==='divider'?'Colour':captions[key]),ink=null) {
     const list=presets(theme,key);
-    const title=captions[key], stroke=key==='stroke';
+    const title=type==='divider'?'Colour':captions[key], stroke=key==='stroke';
     holder.classList.add('palette');
     const trigger=document.createElement('button');
     trigger.type='button'; trigger.name=key;
@@ -233,7 +218,7 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
   });
   if(type==='sidebar') {
     checkControl(bar,'collapsible','Collapsible',!!fields.collapsible,collapse);
-    if(fields.collapsible) compactField(bar,fields,save);
+    checkControl(bar,'resizable','Resizable',!!fields.resizable,value=>{fields.resizable=value;save();});
     const side=el.dataset.editpageRegion || options.side || 'left';
     const sideMenu=menu('side','Side',[pair('left','Left'),pair('right','Right')],side,value=>{
       fields.side=value;save();
@@ -242,7 +227,7 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
       const other=doc.querySelector('[data-editpage-region="'+opt.value+'"]');
       opt.disabled=!!other && other!==el;
     }
-  } else if(!structural(type)) {
+  } else if(!structural(type) && !el.hasAttribute('data-ep-for')) {
     const targets=[pair('','Main page')];
     for(const node of doc.querySelectorAll('[data-editpage-id]')) {
       if(!editable(node) || !container(node) || el.contains(node)) continue;
@@ -253,8 +238,20 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
     if(targets.length>1) menu('target','Region',targets,target,value=>{target=value;save();});
   }
   if(!structural(type)) marginMenu(group(bar,'Margins'),fields.margins,theme,setMargins,addPreset);
-  if(['text','button'].includes(type) && el.parentElement.matches('[data-editpage-type=sidebar][data-ep-collapsible]')) {
-    compactField(bar,fields,save);
+  if(el.parentElement.matches('[data-editpage-type=sidebar][data-ep-collapsible]')) {
+    checkControl(bar,'collapsed','Collapsed',el.hasAttribute('data-ep-for'),switchVersion);
+  }
+  if(type==='divider') {
+    const vertical=fields.orientation==='vertical';
+    menu('orientation','Orientation',[pair('horizontal','Horizontal'),pair('vertical','Vertical')],
+      vertical?'vertical':'horizontal',value=>{
+        fields.orientation=value;
+        [fields.width,fields.height]=[fields.height,fields.width];
+        save();
+      });
+    dimension('width',vertical?'Thickness':'Length');
+    dimension('height',vertical?'Length':'Thickness');
+    colour('color');
   }
   if(ids.font) {
     iconPicker(group(bar,'Icon'),'Insert icon',colourSelection,insertIcon);
@@ -302,13 +299,13 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
     const colours=swatches(fields);
     holder.style.gridTemplateColumns='repeat('+colours.length+',minmax(23px,1fr))';
     for(const ink of colours) colour('color',holder,ink);
-  } else if(ids.color) colour('color');
+  } else if(ids.color && type!=='divider') colour('color');
   for(const key of ['bg','stroke']) if(ids[key]) colour(key);
   if(ids.radius) presetMenu('radius');
   if(type==='window' || type==='image') {
     dimension('width','Width');dimension('height','Height');
   }
-  if(!structural(type) && type!=='image' && type!=='window' && (fields.width||fields.height)) {
+  if(!structural(type) && !['image','window','divider'].includes(type) && (fields.width||fields.height)) {
     action(group(bar,'Dimensions'),'Fit to contents','Fit to contents',()=>{
       delete fields.width;delete fields.height;
       save();
@@ -320,7 +317,7 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
       field.onchange=()=>{fields[key]=field.value.trim();save();};
     }
   }
-  if(['sidebar','toggle'].includes(type)) action(group(bar,'Contents'),'Edit description','Description',editBody);
+  if(type==='toggle') action(group(bar,'Contents'),'Edit description','Description',editBody);
   if(type==='toolbar') {
     const controls=group(bar,'Items');
     action(controls,'Add item','+',()=>editList(1));
@@ -389,7 +386,7 @@ export function mobileToolbar(bar,{el,addPreset,values,theme,index,count,change,
       action(holder,'Move down','↓',()=>reorder(index+1)).disabled=index===count-1;
     }
   }
-  if(type!=='image' && type!=='window') {
+  if(!['sidebar','divider','image','window'].includes(type)) {
     const size=select(group(bar,'Text size'),'mobileSize','Mobile text size',
       [['','Auto'],...theme.sizes.map(s=>pair(s.id,s.name)),pair('+','+ Add size')],values.size || '');
     size.onchange=()=>{

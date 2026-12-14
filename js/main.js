@@ -1,3 +1,4 @@
+import {installSidebars} from './sidebar.js?v=rail1';
 import './dropdowns.js?v=menus1';
 import {installIcons} from './icons.js?v=menus1';
 import {editColours} from './textColours.js';
@@ -7,16 +8,17 @@ import {installPageEnd,pageScroller} from './scrolling.js?v=static1';
 import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
 import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=icons1';
 import {pageHistory} from './history.js?v=insert1';
-import {hitTest,roots} from './selection.js?v=icons1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=menus1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=icons1';
+import {hitTest,roots} from './selection.js?v=rail1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=rail1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=rail1';
 import {starterFiles,pushStarter} from './starter.js';
-import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=ink1';
-import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=icons1';
-import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=icons1';
-import {setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=icons1';
+import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=rail1';
+import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=rail1';
+import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=rail1';
+import {counterpart, migrateSidebar, setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=rail1';
 import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
+let toggleSidebar;
 installIcons(document);
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
@@ -401,7 +403,13 @@ function place(div, el) {
     div.classList.toggle('resizable',!structural(type) && !el.querySelector('[data-ep-editor]'));
     div.classList.toggle('phone',phoneMode());
     div.classList.toggle('right',phoneMode() && mobileOptions(el).align==='right');
-    div.classList.toggle('compact',r.width<46||r.height<28);
+    const divider=type==='divider';
+    div.classList.toggle('compact',!divider && (r.width<46||r.height<28));
+    // Keep thin lines draggable along their centre. Thickness has its own field.
+    const ends=el.getAttribute('aria-orientation')==='vertical'?'ns':'ew';
+    for(const handle of div.querySelectorAll('[data-edge]')) {
+      handle.hidden=divider && (handle.dataset.edge.length!==1 || !ends.includes(handle.dataset.edge));
+    }
   }
   const parent=el.parentElement.closest('[data-editpage-main],[data-editpage-region],[data-editpage-type=window],[data-editpage-type=toggle]');
   if (!parent) return outline(div,r);
@@ -491,6 +499,8 @@ function connectPreview() {
   if (!doc?.body || connectedDocument === doc || !doc.URL.startsWith(new URL('__p/'+S.sid+'.0/', document.baseURI).href)) return;
   clearInterval(readyTimer);
   connectedDocument = doc;
+  toggleSidebar=installSidebars(doc,redraw);
+  for(const panel of doc.querySelectorAll('aside[data-editpage-id][data-editpage-options]')) migrateSidebar(panel);
   if(!doc.querySelector('style[data-ep-icon-library]')) installIcons(doc);
   const movementStyles=doc.createElement('style');
   movementStyles.dataset.editpageTransient='';
@@ -507,7 +517,9 @@ function connectPreview() {
   doc.addEventListener('toggle',e=>{
     if(e.target.hasAttribute('data-ep-collapse')) {
       const sidebar=editable(e.target);
-      if(!e.target.open && sidebar?.contains(S.sel)) selectItem(sidebar);
+      if(sidebar?.contains(S.sel) && sidebar!==S.sel && !S.sel.getClientRects().length) {
+        selectItem(counterpart(S.sel)||sidebar);
+      }
       redraw();
     }
     if(e.target.hasAttribute('data-ep-menu')) {
@@ -541,7 +553,7 @@ function connectPreview() {
   });
   doc.addEventListener('keydown',formatShortcut);
   doc.addEventListener('click', (e) => {
-    if (!$('#select').checked || e.target.closest('[data-ep-menu],[data-ep-end],[data-ep-collapse]')) return;
+    if (!$('#select').checked || e.target.closest('[data-ep-menu],[data-ep-end],[data-ep-collapse],[data-ep-grip]')) return;
     if (e.ctrlKey || e.metaKey) {
       const link=e.target.closest('a[href]'),summary=e.target.closest('summary');
       if(link) {
@@ -576,7 +588,7 @@ function connectPreview() {
   doc.addEventListener('dblclick',e=>{
     if(!$('#select').checked || e.ctrlKey || e.metaKey || e.shiftKey || e.target.isContentEditable) return;
     const el=editable(e.target);
-    if(!el || ['window','image'].includes(el.dataset.editpageType)) return;
+    if(!el || ['window','image','sidebar','divider'].includes(el.dataset.editpageType)) return;
     const type=el.dataset.editpageType;
     // Blank space within a region or between toolbar items has no label.
     if(type==='toolbar' && !e.target.closest('button,a')) return;
@@ -857,6 +869,9 @@ function replaceControl(current,source) {
   if(current.hasAttribute('data-ep-collapsible') && next.hasAttribute('data-ep-collapsible')) {
     next.querySelector('[data-ep-collapse]').open=current.querySelector('[data-ep-collapse]').open;
   }
+  if(current.style.getPropertyValue('--ep-resized') && next.querySelector(':scope > [data-ep-grip]')) {
+    next.style.setProperty('--ep-resized',current.style.getPropertyValue('--ep-resized'));
+  }
   current.replaceWith(next);
   for(const [el,x,y] of scroll) el.scrollTo(x,y);
   return next;
@@ -892,9 +907,13 @@ function saveLayout(change,{typing=false,merge,caret}={}) {
         const area=el.parentElement.matches('[data-editpage-row]') ? el.parentElement.parentElement : el.parentElement;
         const sheet=doc.querySelector('style[data-editpage-layout-style]');
         if(sheet && sheet.textContent!==layoutCSS) sheet.textContent=layoutCSS;
-        const region=replaceControl(area,result.element.parentElement.closest('[data-editpage-grid]'));
+        const region=replaceControl(area,result.element.parentElement.closest('[data-editpage-grid],[data-ep-small-grid]'));
         selectItem(findItem(region,result.id),selectedIndex);
       } else {
+        if(change.type==='divider' && !el.hasAttribute('data-ep-for')) {
+          const compact=counterpart(el), updated=counterpart(result.element);
+          if(compact && updated) replaceControl(compact,updated);
+        }
         S.items=[replaceControl(el,result.element)];
       }
       if(!typing) {
@@ -929,6 +948,9 @@ function restoreSelection(){
     const menu=doc.querySelector('[data-ep-menu]');
     if(menu) menu.open=true;
   }
+  const compact=el.closest('[data-ep-for]');
+  const disclosure=compact?.parentElement.querySelector(':scope > [data-ep-collapse]');
+  if(disclosure) disclosure.open=false;
   selectMany(items,pending.index);
   if(pending.caret) beginTyping(el,{field:pending.caret.field,caret:pending.caret});
   if(!pending.positions) el.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -964,7 +986,7 @@ function clearTool() {
   properties.append(label);
 }
 function beginTyping(el,config) {
-  if(!el) return;
+  if(!el || ['divider','sidebar'].includes(el.dataset.editpageType)) return;
   const merge=Symbol();
   editText(el,{...config,index:selectedIndex,redraw,
     listState:active=>properties.querySelector('[name=bullets]')?.setAttribute('aria-pressed',String(active)),
@@ -1006,7 +1028,7 @@ function editSelection(el,index=0) {
         if(S.sel?.dataset.editpageId!==id) return;
         // Text may have changed since the current toolbar was built.
         const current=settings(S.sel);
-        if(type!=='image') {
+        if(!['image','divider','sidebar'].includes(type)) {
           next.label=current.label ?? names[type];
           next.body=current.body;
           next.labels=current.labels;
@@ -1016,7 +1038,25 @@ function editSelection(el,index=0) {
             next.presets.color=current.presets?.color||next.presets.color;
           }
         }
-        saveLayout({id,type,options:next,target});
+        if(saveLayout({id,type,options:next,target}) && type==='divider' &&
+          next.orientation!==current.orientation && S.sel) editSelection(S.sel);
+      },
+      switchVersion(compact) {
+        const item=S.sel;
+        if(item?.dataset.editpageId!==id) return;
+        const panel=item.parentElement;
+        let next=counterpart(item);
+        if(!next && compact) {
+          const source=sourceText();
+          const result=updateLayout(source,{id,variant:true});
+          storeDraft(writeTheme(result.source,pageTheme,true),source);
+          next=item.ownerDocument.importNode(result.element,true);
+          item.after(next);
+        }
+        if(!next) return;
+        toggleSidebar(panel,!compact);
+        selectItem(next);
+        next.scrollIntoView({block:'nearest',inline:'nearest'});
       },
       collapse(enabled) {
         const item=S.sel;
@@ -1121,7 +1161,8 @@ $('#elements').parentElement.addEventListener('toggle',e=>{
 function additionOptions(kind,type,side) {
   const defaults={label:type==='toolbar'?'Home | About':additions[kind]};
   if(structural(type)) defaults.static=false;
-  if(type==='sidebar') defaults.side=side;
+  if(type==='sidebar') {defaults.side=side;delete defaults.label;}
+  if(type==='divider') Object.assign(defaults,{orientation:'horizontal',width:160,height:1});
   if(type==='toggle') defaults.body='Contents';
   if(kind==='linkText') defaults.buttonMode=true;
   if(type==='image'||type==='window') Object.assign(defaults,{width:240,height:144});

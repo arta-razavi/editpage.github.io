@@ -81,7 +81,8 @@ function clean(value={},used=new Set()) {
 }
 
 function fields(type) {
-  const keys=type==='image' || type==='window' ? [] : ['font','size','color'];
+  if(type==='divider') return ['color'];
+  const keys=['image','window','sidebar'].includes(type) ? [] : ['font','size','color'];
   keys.push('bg');
   if(outlinedTypes.includes(type)) keys.push('stroke');
   if(['button','toggle','toolbar','image','window'].includes(type)) keys.push('radius');

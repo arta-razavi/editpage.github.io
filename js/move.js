@@ -1,8 +1,8 @@
 import {findSeams,insertBetween} from './insert.js?v=insert1';
 import {insertion,mobilePeers} from './mobile.js?v=icons1';
-import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=icons1';
-import {editable, container, structural} from './layout.js?v=icons1';
-import {snapRect} from './snap.js?v=insert1';
+import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=rail1';
+import {editable, container, structural} from './layout.js?v=rail1';
+import {snapRect} from './snap.js?v=rail1';
 
 const id=el=>el?.dataset.editpageId;
 const rect=el=>{
@@ -45,7 +45,7 @@ function bounds(doc,area,gap) {
     height:Math.max(area.scrollHeight,area.clientHeight)-inset('Top')-inset('Bottom')};
 }
 function elements(area,host) {
-  if(host) return [...area.children].filter(n=>!n.matches('style,script,[data-ep-collapse]'));
+  if(host) return [...area.children].filter(n=>!n.matches('style,script,[data-ep-collapse],[data-ep-grip]'));
   return [...area.querySelectorAll('[data-editpage-rows] > [data-editpage-row] > [data-editpage-id]')];
 }
 function resizeRect(start,edge,dx,dy) {
@@ -74,7 +74,7 @@ function neighbours(area,host,ignored) {
     return {...r,id:id(el),index:plain.indexOf(el),margins};
   }).filter(p=>p.width && p.height);
 }
-function growRegion(host,box,want,edge) {
+function growRegion(host,box,want,edge,m) {
   const type=host?.dataset.editpageType;
   if(type==='sidebar') {
     // An auto-sized sidebar can widen for a newly added or resized control.
@@ -82,14 +82,22 @@ function growRegion(host,box,want,edge) {
     const two=layout?.querySelectorAll('[data-editpage-type=sidebar]').length===2;
     const max=layout ? rect(layout).width*(two ? .31 : .44)-(rect(host).width-box.width) : box.width;
     const extra=edge && host.dataset.editpageRegion==='left' ? Math.max(0,want.left-box.left) : 0;
-    const width=Math.max(box.width,Math.min(max,want.width+extra));
+    const padding=box.outer.width-box.width;
+    const needed=m && m!=='override'?m.left+m.right-padding:0;
+    const width=Math.max(box.width,Math.min(max,want.width+extra+Math.max(0,needed)));
+    box.outer.width+=width-box.width;
     if(host.dataset.editpageRegion==='right' && width>box.width) {
+      box.outer.left-=width-box.width;
       box.left-=width-box.width;
       if(!edge) want.left=box.left;
     }
     box.width=width;
   }
-  if(type==='header' || type==='toggle') box.height=Math.max(box.height,want.height+Math.max(0,want.top-box.top));
+  if(type==='header' || type==='toggle') {
+    const h=Math.max(box.height,want.height+Math.max(0,want.top-box.top));
+    box.outer.height=Math.max(box.outer.height+h-box.height,want.height+(m?.top||0)+(m?.bottom||0));
+    box.height=h;
+  }
 }
 
 // New items share a section with desktop, but only get a phone order.
@@ -102,9 +110,9 @@ export function phoneAddition(doc,x,y) {
 
 // Expand obstacles by the larger of the two facing clearances. Override
 // elements can overlap in either direction and never displace a neighbour.
-function obstacles(entries,m) {
+function obstacles(entries,m,gap) {
   return entries.filter(p=>p.margins!=='override').map(p=>{
-    const other=p.margins;
+    const other=p.margins || {left:gap,right:gap,top:gap,bottom:gap};
     const l=Math.max(m.right,other?.left||0),r=Math.max(m.left,other?.right||0);
     const t=Math.max(m.bottom,other?.top||0),b=Math.max(m.top,other?.bottom||0);
     return {left:p.left-l,top:p.top-t,width:p.width+l+r,height:p.height+t+b};
@@ -112,7 +120,7 @@ function obstacles(entries,m) {
 }
 function marginBox(area,box,m) {
   const {left,top,width,height}=box.outer;
-  return {left:left-area.scrollLeft+m.left,top:top-area.scrollTop+m.top,
+  return {outer:box.outer,left:left-area.scrollLeft+m.left,top:top-area.scrollTop+m.top,
     width:width-m.left-m.right,height:Math.max(area.scrollHeight,height)-m.top-m.bottom};
 }
 const zero={left:0,right:0,top:0,bottom:0};
@@ -122,14 +130,14 @@ const zero={left:0,right:0,top:0,bottom:0};
 export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start,keepParent=false,
     margins=moving && JSON.parse(moving.dataset.editpageOptions).margins}={}) {
   size=size || rect(moving);
-  const host=edge || keepParent ? editable(moving.parentElement) : targetAt(doc,x,y,[moving],!free && !margins && size);
+  const host=edge || keepParent || moving?.hasAttribute('data-ep-for') ? editable(moving.parentElement) : targetAt(doc,x,y,[moving],!free && !margins && size);
   const area=region(doc,host);
   const gap=pageGap(doc);
   const box=bounds(doc,area,gap);
   const want=edge ? resizeRect(start,edge,dx,dy) :
     {left:x-dx,top:y-dy,width:size.width,height:size.height};
   const type=host?.dataset.editpageType;
-  growRegion(host,box,want,edge);
+  growRegion(host,box,want,edge,margins);
   if(box.width<=0 || box.height<=0) return null;
   const entries=neighbours(area,host,[moving]);
   const special=entries.some(p=>p.margins);
@@ -161,25 +169,23 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start,k
   if(margins) {
     const override=margins==='override', m=override?zero:margins;
     const limits=marginBox(area,box,m);
+    if(host?.hasAttribute('data-ep-collapsible')) {
+      limits.height=Math.min(limits.height,box.top+box.height-limits.top);
+    }
     if(limits.width<(min?.width??want.width)-.1 || limits.height<(min?.height??want.height)-.1) return null;
-    const solution=snapRect({want,box:limits,peers:[],occupied:override?[]:obstacles(entries,m),
-      gap:0,edge,free:true,min});
+    const solution=snapRect({want,box:limits,peers,occupied:override?[]:obstacles(entries,m,gap),
+      gap:0,spacing:gap,margins:m,edge,free:free||override,min});
     if(!solution) return null;
     const r=solution.rect;
-    return {target:id(host)||'',guide:r,lines:[],point:{available:box.width,availableHeight:box.height,gap,
+    return {target:id(host)||'',guide:r,lines:solution.lines,point:{available:box.width,availableHeight:box.height,gap,
       entries:entries.map(p=>local(p,box)),rect:{...r,left:r.left-box.left,top:r.top-box.top}}};
   }
-  const plan=()=>snapRect({want,box,peers,occupied:entries.filter(p=>!p.margins),gap,edge,free,min});
+  const occupied=special?obstacles(entries,{left:gap,right:gap,top:gap,bottom:gap},gap):entries;
+  const plan=()=>snapRect({want,box,peers,occupied,gap:special?0:gap,spacing:gap,edge,free,min});
   let solution=plan();
   if(!solution && !edge && (type==='header'||type==='toggle')) {
     box.height+=gap+want.height;
     solution=plan();
-  }
-  if(solution && special) {
-    const occupied=obstacles(entries,{left:gap,right:gap,top:gap,bottom:gap});
-    const fixed=snapRect({want:solution.rect,box,peers:[],occupied,gap:0,edge,free:true,min});
-    if(!fixed) return null;
-    if(Object.keys(fixed.rect).some(k=>fixed.rect[k]!==solution.rect[k])) solution=fixed;
   }
   if(!solution) return null;
   return {target:id(host)||'',point:{available:box.width,entries:entries.map(r=>local(r,box)),rect:local(solution.rect,box),gap},
@@ -227,11 +233,11 @@ function groupDrop(doc,items,drag,e) {
   const special=parts.some(p=>p.margins) || peers.some(p=>p.margins);
   if(special) for(const p of parts) {
     const m=p.margins || {top:gap,bottom:gap,left:gap,right:gap};
-    p.obstacles=m==='override'?[]:obstacles(p.obstacles,m);
+    p.obstacles=m==='override'?[]:obstacles(p.obstacles,m,gap);
   }
   const insert=!special && shared && !e.shiftKey && peers.length>=2 &&
     insertBetween({entries:peers,box,want,x:e.clientX,y:e.clientY,gap});
-  const solution=insert || snapRect({want,box,peers,parts,free:special || e.shiftKey,gap:special?0:gap});
+  const solution=insert || snapRect({want,box,peers,parts,free:e.shiftKey || parts.some(p=>p.margins==='override'),spacing:gap,gap:special?0:gap});
   if(!solution) return null;
   const placed=p=>({id:id(p.el),left:solution.rect.left+p.left,top:solution.rect.top+p.top,width:p.width,height:p.height});
   if(insert && host===parts[0].parent) {
@@ -251,7 +257,7 @@ export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,r
   let drag,suppressClick=false;
   doc.addEventListener('pointerdown',e=>{
     suppressClick=false;
-    if(e.target.closest('[data-ep-menu],[data-ep-end],[data-ep-collapse]') || !enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
+    if(e.target.closest('[data-ep-menu],[data-ep-end],[data-ep-collapse],[data-ep-grip]') || !enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
     const {el,border}=hitTest(e);
     if(e.target.isContentEditable) return;
     if(border || e.shiftKey && el) {

@@ -1,8 +1,10 @@
 import {paintText,editColours,setOffsets} from './textColours.js';
 import {bulleted,formatLines} from './bullets.js?v=ink1';
-import {labels, linkedText} from './components.js?v=icons1';
+import {labels, linkedText} from './components.js?v=rail1';
 
 export const editingCSS=`
+[data-editpage-type=divider] {position:relative!important;cursor:move}
+[data-editpage-type=divider]::after {content:"";position:absolute;inset:-4px}
 /* Edit mode already draws the hover overlay. */
 [data-ep-darken]:hover {box-shadow:none!important}
 [data-editpage-id] {touch-action:none;user-select:none;cursor:pointer}

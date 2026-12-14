@@ -26,7 +26,7 @@ function space(axis,first,last) {
   return {axis:across(axis),coordinate:centre(first,across(axis)),from:end(first,axis),to:last[axis],spacing:true};
 }
 
-function magnets(a,rect,side,peers,box,gap,siblings) {
+function magnets(a,rect,side,peers,box,gap,siblings,margins) {
   const cross=across(a), size=length(a);
   const start=!side||leading(side), finish=!side||!leading(side);
   const candidates=[];
@@ -104,8 +104,11 @@ function magnets(a,rect,side,peers,box,gap,siblings) {
   const lane=peers.filter(p=>intersects(rect,p,cross)).sort((p,q)=>p[a]-q[a]);
   for(let i=0;i<lane.length;i++) {
     const p=lane[i],q=lane[i+1];
-    if(start) offer(end(p,a)+gap-rect[a],3,r=>[space(a,p,r)]);
-    if(finish) offer(p[a]-gap-end(rect,a),3,r=>[space(a,r,p)]);
+    const opposite=a==='left'?'right':'bottom';
+    const after=Math.max(margins?.[a]??gap,p.margins?.[opposite]??gap);
+    const before=Math.max(margins?.[opposite]??gap,p.margins?.[a]??gap);
+    if(start) offer(end(p,a)+after-rect[a],3,r=>[space(a,p,r)]);
+    if(finish) offer(p[a]-before-end(rect,a),3,r=>[space(a,r,p)]);
     if(!q) continue;
     const step=q[a]-end(p,a);
     if(step<gap-epsilon) continue;
@@ -152,7 +155,7 @@ function clearSpace(rect,box,occupied,gap,edge,min,parts) {
   return best;
 }
 
-export function snapRect({want,box,peers,occupied,parts,gap,edge='',free=false,min={width:1,height:1}}) {
+export function snapRect({want,box,peers,occupied,parts,gap,spacing=gap,margins,edge='',free=false,min={width:1,height:1}}) {
   let rect={...want};
   const selected=[];
   for(const a of axes) {
@@ -167,7 +170,7 @@ export function snapRect({want,box,peers,occupied,parts,gap,edge='',free=false,m
       rect[size]=fixed-rect[a];
     } else rect[size]=clamp(rect[size],min[size],end(box,a)-rect[a]);
     if(free) continue;
-    for(const match of magnets(a,rect,side,peers,box,gap,occupied || (parts ? peers : []))) {
+    for(const match of magnets(a,rect,side,peers,box,spacing,occupied || (parts ? peers : []),margins)) {
       const next=adjust(rect,a,side,match.delta);
       if(next[a]<box[a]-epsilon || end(next,a)>end(box,a)+epsilon || next[size]<min[size]) continue;
       rect=next;
@@ -179,5 +182,21 @@ export function snapRect({want,box,peers,occupied,parts,gap,edge='',free=false,m
   if(!result) return null;
   const lines=selected.flatMap(({a,match})=>
     Math.abs(rect[a]-result[a])<epsilon && Math.abs(end(rect,a)-end(result,a))<epsilon ? match.lines(result) : []);
+  // A collision can push a control to its exact clearance from farther
+  // away than the snap radius. Measure the final gap, not the rejected one.
+  if(!free && (margins || peers.some(p=>p.margins))) {
+    for(const a of axes) {
+      const other=a==='left'?'right':'bottom';
+      for(const p of peers) {
+        if(p.margins==='override' || !intersects(result,p,across(a))) continue;
+        const after=Math.max(margins?.[a]??spacing,p.margins?.[other]??spacing);
+        const before=Math.max(margins?.[other]??spacing,p.margins?.[a]??spacing);
+        let line;
+        if(Math.abs(result[a]-end(p,a)-after)<epsilon) line=space(a,p,result);
+        if(Math.abs(p[a]-end(result,a)-before)<epsilon) line=space(a,result,p);
+        if(line && !lines.some(l=>l.axis===line.axis && l.from===line.from && l.to===line.to)) lines.push(line);
+      }
+    }
+  }
   return {rect:result,lines};
 }

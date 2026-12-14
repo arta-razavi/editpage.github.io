@@ -1,7 +1,8 @@
+import {sidebarControls,sidebarCSS} from './sidebar.js?v=rail1';
 import {paintText} from './textColours.js';
 // The editor chrome and the exported elements use the same native HTML factories.
 // Inline component styles travel with the HTML when it is downloaded.
-export const names = {button:'Button',text:'Text box',image:'Image box',header:'Header',window:'Custom window',toolbar:'Toolbar',sidebar:'Sidebar',toggle:'Toggle list'};
+export const names = {button:'Button',text:'Text box',divider:'Divider',image:'Image box',header:'Header',window:'Custom window',toolbar:'Toolbar',sidebar:'Sidebar',toggle:'Toggle list'};
 export const disclosureCSS = `
 .ep-disclosure>summary {display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:38px;list-style:none;cursor:pointer;position:relative}
 .ep-disclosure>summary::-webkit-details-marker {display:none}
@@ -19,43 +20,7 @@ const font = 'system-ui, sans-serif';
 // Reserve a consistent line for accents and descenders, regardless of the
 // letters typed. Only standalone text gets the compact, fixed inset.
 export const labelCSS = `
-[data-editpage-layout] [data-ep-collapsible] {
-  position:relative; transition:padding .2s ease;
-}
-[data-ep-collapse] {color:inherit;font:inherit}
-[data-ep-collapse] > summary {
-  display:flex;align-items:center;gap:.4em;justify-content:center;cursor:pointer;
-  list-style:none;min-height:1.8em;min-width:1.8em;border-radius:.35em;user-select:none;
-}
-[data-ep-collapse] > summary:hover {background:color-mix(in srgb,currentColor 9%,transparent)}
-[data-ep-collapse] > summary::-webkit-details-marker {display:none}
-[data-ep-collapse] > summary::after {
-  content:"";width:.42em;height:.42em;flex:none;border:solid currentColor;border-width:0 .12em .12em 0;
-  transform:rotate(-45deg);transition:transform .2s ease;
-}
-[data-ep-collapse][open] > summary::after,
-[data-editpage-region=right] > [data-ep-collapse]:not([open]) > summary::after {transform:rotate(135deg)}
-[data-editpage-region=right] > [data-ep-collapse][open] > summary::after {transform:rotate(-45deg)}
-[data-ep-collapse][open] {position:absolute;top:4px;right:4px;z-index:2;margin:0!important}
-[data-editpage-region=right] > [data-ep-collapse][open] {left:4px;right:auto}
-[data-ep-collapsible]:has(> [data-ep-collapse][open]) {padding-top:max(var(--ep-edge),2.25em)}
-[data-ep-collapse][open] span,[data-ep-compact] {display:none}
-[data-ep-collapsible]:has(> [data-ep-collapse]:not([open])) {
-  display:flex!important;flex-flow:column nowrap;align-items:center;padding:.5em!important;
-}
-[data-ep-collapsible]:has(> [data-ep-collapse]:not([open])) > :not([data-ep-collapse]):not(:has(> [data-ep-compact])) {display:none!important}
-[data-ep-collapse]:not([open]) ~ :has(> [data-ep-compact]) {
-  width:auto!important;max-width:100%!important;min-height:0!important;margin:0!important;align-self:center;
-}
-[data-ep-collapse]:not([open]) ~ * > [data-ep-compact] {display:inline}
-[data-ep-collapse]:not([open]) ~ :has(> [data-ep-compact]) > [data-editpage-text] {display:none}
-[data-ep-collapse]:not([open]) span,[data-ep-collapse]:not([open]) ~ * > [data-ep-compact],
-[data-ep-collapse][open] ~ * {animation:ep-reveal .2s ease}
-@media(prefers-reduced-motion:reduce) {
-  [data-ep-collapsible],[data-ep-collapse] > summary::after {transition:none!important}
-  [data-ep-collapsible] * {animation:none!important}
-}
-
+${sidebarCSS}
 [data-ep-darken]:hover {
   box-shadow:inset 0 0 0 1px #45556838,inset 0 0 0 100vmax #60758f09;
 }
@@ -121,9 +86,10 @@ function alignText(el,o) {
 // Update only the properties controlled by Page Style. Leave children, links,
 // placement and user-authored HTML in existing containers intact.
 export function restyle(el,type,o) {
+  if(type==='divider') {el.style.backgroundColor=o.color;return;}
   if(type==='text') alignText(el,o);
   o={...o,bold:isBold(type,o)};
-  if(type!=='image' && type!=='window') {
+  if(type!=='image' && type!=='window' && type!=='sidebar') {
     const style=textStyle(o);
     Object.assign(el.style,style);
     for(const slot of el.querySelectorAll('[data-editpage-text]')) {
@@ -154,7 +120,12 @@ export function restyle(el,type,o) {
 }
 function edge(type,o) {
   const side=type==='header'?'Bottom':o.side==='right'?'Left':'Right';
-  return {['border'+side]:buttonStyle(o).border};
+  const style={['border'+side]:buttonStyle(o).border};
+  if(type==='sidebar' && /^#[a-f0-9]{6}$/i.test(o.bg)) {
+    const [r,g,b]=o.bg.slice(1).match(/../g).map(v=>parseInt(v,16));
+    style.color=r*.299+g*.587+b*.114>145?'#24292f':'#f0f6fc';
+  }
+  return style;
 }
 export const labels=o=>o.labels || (o.label || '').split('|').map(label=>label.trim());
 export function component(type, options = {}) {
@@ -163,7 +134,13 @@ export function component(type, options = {}) {
   const text = textStyle(o);
   const box = {...text,backgroundColor:o.bg,...buttonStyle(o),borderRadius:(o.radius ?? 6)+'px'};
   let el;
-  if (type === 'button' || (type === 'text' && o.buttonMode)) {
+  if(type==='divider') {
+    const vertical=o.orientation==='vertical';
+    el=node('div',{width:(o.width??(vertical?1:160))+'px',height:(o.height??(vertical?160:1))+'px',
+      backgroundColor:o.color,border:'none',boxSizing:'border-box',flexShrink:'0'});
+    el.setAttribute('role','separator');
+    el.setAttribute('aria-orientation',vertical?'vertical':'horizontal');
+  } else if (type === 'button' || (type === 'text' && o.buttonMode)) {
     el = node(o.href ? 'a' : 'button',type==='text' ? {...text,background:o.filled?o.bg:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,textDecoration:'none',cursor:'pointer'});
     if (o.href) el.setAttribute('href',destination(o.href)); else el.type='button';
     if(type==='button' && o.darken) el.dataset.epDarken='';
@@ -178,30 +155,13 @@ export function component(type, options = {}) {
     });
   } else if (type === 'header' || type === 'sidebar') {
     const header = type === 'header';
-    el = node(header ? 'header' : 'aside', {...text,backgroundColor:o.bg,...edge(type,o)});
+    el = node(header ? 'header' : 'aside', {...(header?text:{}),backgroundColor:o.bg,...edge(type,o)});
     el.dataset.editpageRegion = header ? 'header' : o.side === 'right' ? 'right' : 'left';
-    if(!header && o.collapsible) {
-      el.dataset.epCollapsible='';
-      const toggle=node('details',{});
-      toggle.dataset.epCollapse='';
-      toggle.open=true;
-      const summary=node('summary',{});
-      summary.setAttribute('aria-label','Toggle '+(o.label||'sidebar'));
-      const compact=node('span',{});
-      compact.textContent=o.compactLabel||'';
-      summary.append(compact);
-      toggle.append(summary);
-      el.append(toggle);
-    }
-    if (o.label) {
+    if(!header) sidebarControls(el,o);
+    else if(o.label) {
       const label = node('strong', {fontWeight:'inherit'});
       label.append(baseText(o,'label',true));
       el.append(label);
-    }
-    if (!header && o.body) {
-      const body = node('div',{whiteSpace:'pre-line'});
-      body.append(baseText(o,'body',true));
-      el.append(body);
     }
   } else if (type === 'toggle') {
     el=node('details',{...box,maxWidth:'100%',overflow:'auto'});
@@ -224,13 +184,6 @@ export function component(type, options = {}) {
   } else {
     el=node('p',{...text,backgroundColor:o.filled?o.bg:'transparent',margin:'0'});
     el.append(baseText(o,'label',true));
-  }
-  if((type==='text'||type==='button') && o.compactLabel) {
-    const compact=node('span',{});
-    compact.dataset.epCompact='';
-    compact.textContent=o.compactLabel;
-    el.append(compact);
-    if(o.label) el.setAttribute('aria-label',o.label);
   }
   if(type==='text') alignText(el,o);
   if(['button','toolbar','text','toggle'].includes(type) && (o.width || o.height)) {

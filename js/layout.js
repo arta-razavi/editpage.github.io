@@ -1,7 +1,8 @@
+import {installSidebars} from './sidebar.js?v=rail1';
 import {iconStyles} from './icons.js?v=menus1';
 import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=icons1';
-import {choices, styledOptions} from './theme.js?v=ink1';
-import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=icons1';
+import {choices, styledOptions} from './theme.js?v=rail1';
+import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=rail1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -83,7 +84,7 @@ body:has(> [data-editpage-layout]) {margin:0}
   align-items:start;justify-items:start;align-content:start;gap:0;
 }
 [data-editpage-grid] > [data-editpage-row] {display:contents}
-[data-editpage-grid] > :not([data-editpage-row]),[data-editpage-grid] > [data-editpage-row] > [data-editpage-id] {
+[data-ep-small-grid] > [data-ep-for],[data-editpage-grid] > :not([data-editpage-row]),[data-editpage-grid] > [data-editpage-row] > [data-editpage-id] {
   --ep-col:1 / -1;--ep-line:auto;--ep-after:0px;--ep-below:0px;--ep-extra:0px;--ep-before:0px;
   grid-column:var(--ep-col);grid-row:var(--ep-line);
   margin:var(--ep-extra) var(--ep-after) var(--ep-below) var(--ep-before)!important;
@@ -179,7 +180,7 @@ function rowFor(list, point) {
 // Spanning up to the next obstacle keeps empty space where the user put it,
 // and lets longer text or an expanded list push later rows down safely.
 const placement=['--ep-before','--ep-col','--ep-line','--ep-after','--ep-below'];
-const tracks=['--ep-columns','--ep-lines'];
+const tracks=['--ep-columns','--ep-lines','--ep-small-columns','--ep-small-lines'];
 function copyProperties(old,next,properties) {
   for(const name of properties) {
     const value=old.style.getPropertyValue(name);
@@ -218,7 +219,7 @@ function resizeItem(p) {
   p.node.dataset.editpageOptions=JSON.stringify(o);
 }
 function arrange(area,placements,point) {
-  const children=[...area.children].filter(n=>!n.matches(item) && !n.hasAttribute('data-ep-collapse'));
+  const children=[...area.children].filter(n=>!n.matches(item) && !n.matches('[data-ep-collapse],[data-ep-grip]'));
   const entries=point.entries.map(p=>({...p,node:p.id ? findItem(area,p.id) : children[p.index]}))
     .filter(p=>p.node && !p.margins && !placements.some(m=>m.node===p.node));
   // Independently placed items span the grid, so crossing another item
@@ -238,7 +239,12 @@ function arrange(area,placements,point) {
     style.setProperty('--ep-line','1 / -1');
     style.setProperty('--ep-before',p.left+'px');
     style.setProperty('--ep-extra',p.top+'px');
-    style.setProperty('--ep-after',Math.min(0,point.available-p.left-p.width)+'px');
+    // Unlike a fixed canvas, a sidebar's intrinsic width comes from its
+    // children. Preserve the requested trailing space as the text grows.
+    const rail=area.matches('[data-editpage-type=sidebar]');
+    const after=rail ? 'calc('+(m.right||0)+'px - var(--ep-rail-edge))'
+      : Math.min(0,point.available-p.left-p.width)+'px';
+    style.setProperty('--ep-after',after);
     style.setProperty('--ep-below',Math.min(0,point.availableHeight-p.top-p.height || 0)+'px');
     (area.hasAttribute('data-editpage-rows')?rowFor(area,{}):area).append(p.node);
   }
@@ -258,9 +264,11 @@ function arrange(area,placements,point) {
     return 'minmax(0,min('+d+'px,max('+(50*d/extent)+'%,'+responsive+')))';
   });
   const lines=ys.slice(1).map((v,i)=>'minmax(min-content,'+(v-ys[i])+'px)');
-  area.dataset.editpageGrid='';
-  area.style.setProperty('--ep-columns',[...cols,'minmax(0,1fr)'].join(' '));
-  area.style.setProperty('--ep-lines',[...lines,'auto'].join(' '));
+  const compact=placements[0]?.node.hasAttribute('data-ep-for');
+  if(compact) area.dataset.epSmallGrid='';
+  else area.dataset.editpageGrid='';
+  area.style.setProperty(compact?'--ep-small-columns':'--ep-columns',[...cols,'minmax(0,1fr)'].join(' '));
+  area.style.setProperty(compact?'--ep-small-lines':'--ep-lines',[...lines,'auto'].join(' '));
   for(const p of entries) {
     let right=Infinity,bottom=Infinity;
     for(const q of entries) {
@@ -347,6 +355,81 @@ function adopt(root, html) {
   return html;
 }
 
+// Compact counterparts are ordinary editable elements with their own ID,
+// text, styles, dimensions and placement. Only one version participates
+// in layout at a time, so both can use normal editing and undo.
+function compactCopy(el,label) {
+  const copy=el.cloneNode(true);
+  copy.dataset.epFor=el.dataset.editpageId;
+  const keys=new Map();
+  for(const child of [copy,...copy.querySelectorAll(item)]) {
+    const id=child.dataset.editpageId;
+    keys.set(id,crypto.randomUUID());
+    child.dataset.editpageId=keys.get(id);
+  }
+  for(const child of copy.querySelectorAll('[data-ep-for]')) {
+    child.dataset.epFor=keys.get(child.dataset.epFor)||child.dataset.epFor;
+  }
+  const options=JSON.parse(copy.dataset.editpageOptions);
+  const type=copy.dataset.editpageType;
+  if(label) {
+    options.label=label;
+    delete options.colorRuns;
+    copy.replaceChildren(...component(type,options).childNodes);
+    copy.removeAttribute('aria-label');
+  }
+  if(type==='divider' && options.orientation!=='vertical') {
+    options.width=Math.min(32,options.width);
+    copy.style.width=options.width+'px';
+  } else if(['text','button','toggle','toolbar'].includes(type)) {
+    delete options.width;delete options.height;
+    copy.style.removeProperty('width');
+    copy.style.removeProperty('min-height');
+  }
+  copy.dataset.editpageOptions=JSON.stringify(options);
+  for(const k of [...placement,'--ep-extra']) copy.style.removeProperty(k);
+  if(options.margins && options.margins!=='override') {
+    const m=options.margins;
+    copy.style.setProperty('--ep-before','calc('+m.left+'px - var(--ep-rail-edge))');
+    copy.style.setProperty('--ep-after','calc('+m.right+'px - var(--ep-rail-edge))');
+  }
+  el.after(copy);
+  return copy;
+}
+export function counterpart(el) {
+  const children=directItems(el.parentElement);
+  return el.hasAttribute('data-ep-for') ? children.find(n=>n.dataset.editpageId===el.dataset.epFor)
+    : children.find(n=>n.dataset.epFor===el.dataset.editpageId);
+}
+
+export function migrateSidebar(panel) {
+  const o=JSON.parse(panel.dataset.editpageOptions);
+  const oldControl=panel.querySelector(':scope > [data-ep-collapse]');
+  if(oldControl && !oldControl.querySelector('svg')) oldControl.replaceWith(component('sidebar',o).firstElementChild);
+  // Preserve authored headings and descriptions as independent text boxes.
+  for(const slot of panel.querySelectorAll(':scope > :is(strong,div):not([data-editpage-id]) > [data-editpage-text]')) {
+    const label=slot.textContent;
+    if(!label || label==='Sidebar' && slot.dataset.editpageText==='label' && !o.compactLabel) slot.parentElement.remove();
+    else {
+      const text=makeItem('text',{label,font:o.font,size:o.size,color:o.color,bold:o.bold??true,pageFont:o.pageFont},panel.dataset.editpageId+'-'+slot.dataset.editpageText);
+      slot.parentElement.replaceWith(text);
+      if(o.compactLabel && slot.dataset.editpageText==='label') compactCopy(text,o.compactLabel).dataset.editpageId=text.dataset.editpageId+'-compact';
+    }
+  }
+  for(const el of directItems(panel)) {
+    const m=JSON.parse(el.dataset.editpageOptions).margins;
+    if(m && el.style.getPropertyValue('--ep-before')) {
+      el.style.setProperty('--ep-after','calc('+(Number(m.right)||0)+'px - var(--ep-rail-edge))');
+    }
+    const compact=el.querySelector(':scope > [data-ep-compact]');
+    if(!compact) continue;
+    const label=compact.textContent;
+    compact.remove();
+    el.removeAttribute('aria-label');
+    if(!counterpart(el)) compactCopy(el,label).dataset.editpageId=el.dataset.editpageId+'-compact';
+  }
+}
+
 // Parse the editor-owned fragment in an inert template. Keep author HTML, scripts
 // and template syntax as source strings instead of reserializing the document.
 function openLayout(source) {
@@ -377,7 +460,30 @@ function openLayout(source) {
   }
   const root = template.content.firstElementChild;
   if (!root?.matches('[data-editpage-layout]') || !rows(root)) throw Error('The page layout is incomplete.');
+  for(const panel of root.querySelectorAll('aside[data-editpage-id]')) migrateSidebar(panel);
   function save() {
+    for(const copy of root.querySelectorAll('[data-ep-for]')) {
+      const owner=findItem(root,copy.dataset.epFor);
+      if(!owner) copy.remove();
+      else if(owner.parentElement!==copy.parentElement) owner.after(copy);
+    }
+    // A divider follows the regular version until its compact version
+    // is edited independently. Keep the same ID for undo and selection.
+    for(const divider of root.querySelectorAll('aside > [data-editpage-type=divider]:not([data-ep-for])')) {
+      const old=counterpart(divider);
+      if(divider.hasAttribute('data-ep-full-only') || old && !old.hasAttribute('data-ep-auto')) continue;
+      const copy=compactCopy(divider);
+      copy.dataset.epAuto='';
+      if(old) {
+        copy.dataset.editpageId=old.dataset.editpageId;
+        old.remove();
+      }
+    }
+    prefix=prefix.replace(/<script data-ep-sidebar>[\s\S]*?<\/script>/g,'');
+    if(root.querySelector('[data-ep-collapse],[data-ep-grip]')) {
+      const runtime='<script data-ep-sidebar>('+installSidebars.toString()+')(document)</script>';
+      prefix=/<\/head\s*>/i.test(prefix)?prefix.replace(/<\/head\s*>/i,match=>runtime+match):prefix+runtime;
+    }
     for (const row of [...rows(root).children]) {
       if (row.childElementCount) continue;
       row.remove();
@@ -432,6 +538,12 @@ function keepChildren(old, next) {
     next.dataset.epPair='';
     copyProperties(old,next,['--ep-side','--ep-inset','--ep-half']);
   }
+  if(old.hasAttribute('data-ep-full-only')) next.dataset.epFullOnly='';
+  if(old.hasAttribute('data-ep-for')) next.dataset.epFor=old.dataset.epFor;
+  if(old.hasAttribute('data-ep-small-grid')) {
+    next.dataset.epSmallGrid='';
+    copyProperties(old,next,['--ep-small-columns','--ep-small-lines']);
+  }
   const oldArea=container(old), newArea=container(next);
   if(oldArea?.hasAttribute('data-editpage-grid') && newArea) {
     newArea.dataset.editpageGrid='';
@@ -442,7 +554,9 @@ function keepChildren(old, next) {
     }
   }
   const type = old.dataset.editpageType;
-  if (structural(type)) {
+  if(type==='sidebar') {
+    next.append(...[...old.childNodes].filter(n=>!n.matches?.('[data-ep-collapse],[data-ep-grip]')));
+  } else if (structural(type)) {
     const defaults = component(type,JSON.parse(old.dataset.editpageOptions));
     const count = defaults.childElementCount;
     // Preserve controls and any custom HTML after the generated label/description.
@@ -499,16 +613,27 @@ export function mobileLayout(source,changes) {
   return save();
 }
 
-export function updateLayout(source, {type,id,ids=[id],plans,options,target='',point,phoneRank,remove=false,move=false}) {
+export function updateLayout(source, {type,id,ids=[id],plans,options,target='',point,phoneRank,remove=false,move=false,variant=false}) {
   const {root,save} = openLayout(source);
   const nodes=ids.map(key=>findItem(root,key));
   const [old]=nodes;
   if(nodes.some((node,i)=>ids[i] && !node)) throw Error('The selected element could not be found. Reopen the page.');
+  if(!variant) for(const node of nodes) node?.removeAttribute('data-ep-auto');
+  if(variant) {
+    const copy=counterpart(old) || compactCopy(old);
+    return {source:save(),id:copy.dataset.editpageId,element:copy};
+  }
   if (remove) {
     for(const node of nodes) {
+      if(node.hasAttribute('data-ep-for')) {
+        const owner=counterpart(node);
+        if(owner) owner.dataset.epFullOnly='';
+        node.remove();
+        continue;
+      }
       // Removing a container keeps its nested controls on the page.
       const body = container(node);
-      if (body) for (const child of directItems(body)) put(root,child,'');
+      if (body) for (const child of directItems(body)) if(!child.hasAttribute('data-ep-for')) put(root,child,'');
       node.remove();
     }
     return {source:save()};
@@ -523,6 +648,7 @@ export function updateLayout(source, {type,id,ids=[id],plans,options,target='',p
       const placements=plan.placements.map(p=>{
         const node=selected.get(p.id);
         if(!node || structural(node.dataset.editpageType)) throw Error('Select movable elements.');
+        if(node.hasAttribute('data-ep-for') && parentId(node)!==plan.target) throw Error('Move the expanded version to change regions.');
         node.style.removeProperty('--ep-x');
         node.style.removeProperty('--ep-width');
         return {...p,node};
@@ -532,6 +658,7 @@ export function updateLayout(source, {type,id,ids=[id],plans,options,target='',p
     });
     return {source:save(),ids,regions};
   }
+  if(old?.hasAttribute('data-ep-for') && parentId(old)!==target) throw Error('Move the expanded version to change regions.');
   if (move) {
     if (!structural(old.dataset.editpageType)) put(root,old,target,point);
     return {source:save(),id,element:old};

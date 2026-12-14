@@ -1,4 +1,4 @@
-import {editable,structural} from './layout.js?v=icons1';
+import {editable,structural} from './layout.js?v=rail1';
 
 const textBox='[data-editpage-type=text][data-editpage-id]';
 const shell='[data-editpage-main],[data-editpage-region],[data-editpage-type=window],[data-editpage-type=toggle]';
