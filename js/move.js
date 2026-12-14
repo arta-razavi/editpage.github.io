@@ -1,7 +1,7 @@
 import {findSeams,insertBetween} from './insert.js?v=insert1';
 import {insertion,mobilePeers} from './mobile.js?v=insert1';
 import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=labels1';
-import {editable, container, structural} from './layout.js?v=labels1';
+import {editable, container, structural} from './layout.js?v=margins1';
 import {snapRect} from './snap.js?v=insert1';
 
 const id=el=>el?.dataset.editpageId;
@@ -70,7 +70,8 @@ function neighbours(area,host,ignored) {
     if(id(el) && (el.style.width || el.hasAttribute('data-ep-pair'))) {
       r.minWidth=Math.min(r.width,el.matches('button,a,nav,details')?88:64);
     }
-    return {...r,id:id(el),index:plain.indexOf(el)};
+    const margins=id(el) && JSON.parse(el.dataset.editpageOptions).margins;
+    return {...r,id:id(el),index:plain.indexOf(el),margins};
   }).filter(p=>p.width && p.height);
 }
 function growRegion(host,box,want,edge) {
@@ -99,11 +100,29 @@ export function phoneAddition(doc,x,y) {
   return {target:id(host)||'',...insertion(area,first?mobilePeers(first):[],y)};
 }
 
+// Expand obstacles by the larger of the two facing clearances. Override
+// elements can overlap in either direction and never displace a neighbour.
+function obstacles(entries,m) {
+  return entries.filter(p=>p.margins!=='override').map(p=>{
+    const other=p.margins;
+    const l=Math.max(m.right,other?.left||0),r=Math.max(m.left,other?.right||0);
+    const t=Math.max(m.bottom,other?.top||0),b=Math.max(m.top,other?.bottom||0);
+    return {left:p.left-l,top:p.top-t,width:p.width+l+r,height:p.height+t+b};
+  });
+}
+function marginBox(area,box,m) {
+  const {left,top,width,height}=box.outer;
+  return {left:left-area.scrollLeft+m.left,top:top-area.scrollTop+m.top,
+    width:width-m.left-m.right,height:Math.max(area.scrollHeight,height)-m.top-m.bottom};
+}
+const zero={left:0,right:0,top:0,bottom:0};
+
 // Use the actual content box, including padding, scroll position and borders.
 // Reference lines may cross regions. Only siblings constrain the drop.
-export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}={}) {
+export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start,keepParent=false,
+    margins=moving && JSON.parse(moving.dataset.editpageOptions).margins}={}) {
   size=size || rect(moving);
-  const host=edge ? editable(moving.parentElement) : targetAt(doc,x,y,[moving],!free && size);
+  const host=edge || keepParent ? editable(moving.parentElement) : targetAt(doc,x,y,[moving],!free && !margins && size);
   const area=region(doc,host);
   const gap=pageGap(doc);
   const box=bounds(doc,area,gap);
@@ -113,7 +132,8 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}=
   growRegion(host,box,want,edge);
   if(box.width<=0 || box.height<=0) return null;
   const entries=neighbours(area,host,[moving]);
-  if(!edge && !free && entries.length>=2) {
+  const special=entries.some(p=>p.margins);
+  if(!edge && !free && !margins && !special && entries.length>=2) {
     const insert=insertBetween({entries,box,want,x,y,gap});
     if(insert && moving && editable(moving.parentElement)===host) {
       insert.shifts.push({from:{...rect(moving),id:id(moving)},to:insert.rect});
@@ -138,11 +158,28 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}=
         .reduce((total,k)=>total+(parseFloat(css[k])||0),0);
     min={width:Math.min(32,start.width),height:Math.min(Math.max(16,height),start.height)};
   }
-  const plan=()=>snapRect({want,box,peers,occupied:entries,gap,edge,free,min});
+  if(margins) {
+    const override=margins==='override', m=override?zero:margins;
+    const limits=marginBox(area,box,m);
+    if(limits.width<(min?.width??want.width)-.1 || limits.height<(min?.height??want.height)-.1) return null;
+    const solution=snapRect({want,box:limits,peers:[],occupied:override?[]:obstacles(entries,m),
+      gap:0,edge,free:true,min});
+    if(!solution) return null;
+    const r=solution.rect;
+    return {target:id(host)||'',guide:r,lines:[],point:{available:box.width,availableHeight:box.height,gap,
+      entries:entries.map(p=>local(p,box)),rect:{...r,left:r.left-box.left,top:r.top-box.top}}};
+  }
+  const plan=()=>snapRect({want,box,peers,occupied:entries.filter(p=>!p.margins),gap,edge,free,min});
   let solution=plan();
   if(!solution && !edge && (type==='header'||type==='toggle')) {
     box.height+=gap+want.height;
     solution=plan();
+  }
+  if(solution && special) {
+    const occupied=obstacles(entries,{left:gap,right:gap,top:gap,bottom:gap});
+    const fixed=snapRect({want:solution.rect,box,peers:[],occupied,gap:0,edge,free:true,min});
+    if(!fixed) return null;
+    if(Object.keys(fixed.rect).some(k=>fixed.rect[k]!==solution.rect[k])) solution=fixed;
   }
   if(!solution) return null;
   return {target:id(host)||'',point:{available:box.width,entries:entries.map(r=>local(r,box)),rect:local(solution.rect,box),gap},
@@ -153,7 +190,8 @@ export function dropAt(doc,x,y,{moving,dx=0,dy=0,free=false,size,edge='',start}=
 // member. Test actual members for collisions so an unselected item in a gap
 // between them doesn't push the whole selection away.
 function groupDrop(doc,items,drag,e) {
-  const parts=items.map(el=>({el,...rect(el),parent:editable(el.parentElement)}));
+  const parts=items.map(el=>({el,...rect(el),parent:editable(el.parentElement),
+    margins:JSON.parse(el.dataset.editpageOptions).margins}));
   const shared=parts.every(p=>p.parent===parts[0].parent);
   const gap=pageGap(doc);
   const scenes=new Map();
@@ -168,9 +206,10 @@ function groupDrop(doc,items,drag,e) {
       const area=region(doc,parent);
       const box=bounds(doc,area,gap);
       if(shared) growRegion(parent,box,{width,height,left:box.left,top:box.top},false);
-      scenes.set(parent,{box,entries:neighbours(area,parent,items),target:id(parent)||'',parts:[]});
+      scenes.set(parent,{area,box,entries:neighbours(area,parent,items),target:id(parent)||'',parts:[]});
     }
-    const scene=scenes.get(parent),b=scene.box;
+    const scene=scenes.get(parent);
+    const b=p.margins?marginBox(scene.area,scene.box,p.margins==='override'?zero:p.margins):scene.box;
     scene.parts.push(p);
     p.obstacles=scene.entries;
     p.left-=left;p.top-=top;
@@ -185,17 +224,25 @@ function groupDrop(doc,items,drag,e) {
   if(scenes.size===1) box.outer=scenes.values().next().value.box.outer;
   const want={left:left+e.clientX-drag.x,top:top+e.clientY-drag.y,width,height};
   const peers=[...scenes.values()].flatMap(s=>s.entries);
-  const insert=shared && !e.shiftKey && peers.length>=2 &&
+  const special=parts.some(p=>p.margins) || peers.some(p=>p.margins);
+  if(special) for(const p of parts) {
+    const m=p.margins || {top:gap,bottom:gap,left:gap,right:gap};
+    p.obstacles=m==='override'?[]:obstacles(p.obstacles,m);
+  }
+  const insert=!special && shared && !e.shiftKey && peers.length>=2 &&
     insertBetween({entries:peers,box,want,x:e.clientX,y:e.clientY,gap});
-  const solution=insert || snapRect({want,box,peers,parts,free:e.shiftKey,gap});
+  const solution=insert || snapRect({want,box,peers,parts,free:special || e.shiftKey,gap:special?0:gap});
   if(!solution) return null;
   const placed=p=>({id:id(p.el),left:solution.rect.left+p.left,top:solution.rect.top+p.top,width:p.width,height:p.height});
   if(insert && host===parts[0].parent) {
     for(const p of parts) insert.shifts.push({from:{...rect(p.el),id:id(p.el)},to:placed(p)});
   }
   const plans=[...scenes.values()].map(s=>({
-    target:s.target,gap,available:s.box.width,entries:(solution.entries || s.entries).map(r=>local(r,s.box)),
-    placements:s.parts.map(p=>local(placed(p),s.box))
+    target:s.target,gap,available:s.box.width,availableHeight:s.box.height,entries:(solution.entries || s.entries).map(r=>local(r,s.box)),
+    placements:s.parts.map(p=>{
+      const r=placed(p);
+      return p.margins?{...r,left:r.left-s.box.left,top:r.top-s.box.top}:local(r,s.box);
+    })
   }));
   return {plans,guide:solution.rect,ghosts:parts.map(placed),lines:solution.lines,shifts:solution.shifts};
 }
@@ -204,7 +251,7 @@ export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,r
   let drag,suppressClick=false;
   doc.addEventListener('pointerdown',e=>{
     suppressClick=false;
-    if(e.target.closest('[data-ep-menu]') || !enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
+    if(e.target.closest('[data-ep-menu],[data-ep-end]') || !enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
     const {el,border}=hitTest(e);
     if(e.target.isContentEditable) return;
     if(border || e.shiftKey && el) {

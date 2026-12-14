@@ -1,14 +1,15 @@
+import {installPageEnd} from './scrolling.js';
 import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
 import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=insert1';
 import {pageHistory} from './history.js?v=insert1';
 import {hitTest,roots} from './selection.js?v=labels1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=lists1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=margins1';
 import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=lists1';
 import {starterFiles,pushStarter} from './starter.js';
 import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=insert1';
-import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=labels1';
+import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=margins1';
 import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=lists1';
-import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=lists1';
+import {setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=margins1';
 import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
 const $ = (s) => document.querySelector(s);
@@ -33,7 +34,7 @@ function say(msg,bad=false) {
 function statusDot() {
   const dot=$('#status');
   dot.hidden=!S.page;
-  const state=S.items.length?'Editing':draft(S.page)?'Preview':'Live';
+  const state=select.checked?'Editing':'Preview';
   if(dot.dataset.state===state.toLowerCase()) return;
   dot.dataset.state=state.toLowerCase();
   $('#status-text').textContent=state;
@@ -124,7 +125,20 @@ function modeLabel() {
   mode.querySelector('span').textContent=editing?'Preview':'Edit';
   mode.title=editing?(scripts.checked?'Preview with scripts in isolation':'Preview without scripts'):'Return to editing';
 }
+let removePageEnd;
+function savePageEnd(height) {
+  try {
+    const source=sourceText();
+    storeDraft(setPageEnd(source,height),source);
+    return true;
+  } catch(error) {
+    say(error.message,true);
+    return false;
+  }
+}
 function syncMode() {
+  removePageEnd?.();
+  removePageEnd=null;
   stopPreview();
   modeLabel();
   const doc=frame.contentDocument;
@@ -132,6 +146,7 @@ function syncMode() {
   const sheet=doc.querySelector('style[data-editpage-transient]');
   if(!sheet) return;
   sheet.disabled=!select.checked;
+  if(select.checked) removePageEnd=installPageEnd(doc,savePageEnd);
   // Ordinary pages keep local navigation between drafts. Only opt into
   // a separate scripting context on an explicit switch to Preview.
   if(select.checked || !scripts.checked || !S.page) return;
@@ -486,7 +501,7 @@ function connectPreview() {
   });
   doc.addEventListener('keydown',formatShortcut);
   doc.addEventListener('click', (e) => {
-    if (!$('#select').checked || e.target.closest('[data-ep-menu]')) return;
+    if (!$('#select').checked || e.target.closest('[data-ep-menu],[data-ep-end]')) return;
     if (e.ctrlKey || e.metaKey) {
       const link=e.target.closest('a[href]'),summary=e.target.closest('summary');
       if(link) {
@@ -533,8 +548,8 @@ function connectPreview() {
     beginTyping(el,{target:e.target,point:e});
   },true);
   changes.ready();
-  restoreSelection();
   syncMode();
+  restoreSelection();
 }
 function follow(link) {
   try {
@@ -882,6 +897,23 @@ properties.addEventListener('wheel',event=>{
 function clearTool() {
   properties.replaceChildren();
   properties.onkeydown=null;
+  if(S.items.length || !select.checked || !S.page || !connectedDocument) return;
+  const doc=frame.contentDocument;
+  const label=document.createElement('label');
+  label.className='check';
+  const check=document.createElement('input');
+  check.type='checkbox';
+  check.name='scrolling';
+  check.checked=!!doc.querySelector('[data-ep-surface]');
+  check.onchange=()=>{
+    const main=doc.querySelector('[data-editpage-main]');
+    const viewport=main?.clientHeight || frame.clientHeight;
+    const end=Math.max(viewport-32,main?.scrollHeight>viewport?main.scrollHeight:0,64);
+    if(savePageEnd(check.checked?end:null)) open(S.page);
+    else check.checked=!check.checked;
+  };
+  label.append(check,'Scrolling');
+  properties.append(label);
 }
 function beginTyping(el,config) {
   if(!el) return;
@@ -914,6 +946,16 @@ function editSelection(el,index=0) {
           next.labels=current.labels;
         }
         saveLayout({id,type,options:next,target});
+      },
+      setMargins(margins) {
+        const item=S.sel;
+        if(item?.dataset.editpageId!==id) return;
+        const options=settings(item);
+        options.margins=margins;
+        const {left,top}=item.getBoundingClientRect();
+        const drop=dropAt(item.ownerDocument,left,top,{moving:item,margins,keepParent:true,free:true});
+        if(!drop) return say('These margins do not fit here. Try smaller values.',true);
+        saveLayout({id,type,options,...drop});
       },
       toggleBullets() {
         if(!S.sel?.querySelector('[data-ep-editor]')) beginTyping(S.sel,{selectAll:true});

@@ -30,6 +30,13 @@ export function parentId(el) {
 // flex wrapping and gaps enforce spacing even after text or viewport changes.
 export const layoutCSS = `
 body:has(> [data-editpage-layout]) {margin:0}
+[data-editpage-layout]:has([data-ep-surface]) {
+  height:100dvh; grid-template-rows:auto minmax(0,1fr);
+}
+[data-ep-surface] {
+  box-sizing:border-box; position:relative; overflow:clip; display:flow-root;
+  height:var(--ep-end); margin:calc(-1 * var(--ep-edge)); padding:var(--ep-edge);
+}
 [data-editpage-layout] {
   --ep-edge:var(--ep-margin,24px); --ep-space:var(--ep-gap,12px);
   display:grid; grid-template-columns:fit-content(44%) minmax(0,1fr) fit-content(44%);
@@ -76,10 +83,10 @@ body:has(> [data-editpage-layout]) {margin:0}
 }
 [data-editpage-grid] > [data-editpage-row] {display:contents}
 [data-editpage-grid] > :not([data-editpage-row]),[data-editpage-grid] > [data-editpage-row] > [data-editpage-id] {
-  --ep-col:1 / -1;--ep-line:auto;--ep-after:0px;--ep-below:0px;--ep-extra:0px;
+  --ep-col:1 / -1;--ep-line:auto;--ep-after:0px;--ep-below:0px;--ep-extra:0px;--ep-before:0px;
   grid-column:var(--ep-col);grid-row:var(--ep-line);
-  margin:var(--ep-extra) var(--ep-after) var(--ep-below) 0!important;
-  max-width:max(0px,calc(100% - var(--ep-after,0px)))!important;min-width:0;
+  margin:var(--ep-extra) var(--ep-after) var(--ep-below) var(--ep-before)!important;
+  max-width:max(0px,calc(100% - var(--ep-after,0px) - var(--ep-before,0px)))!important;min-width:0;
 }
 /* A balanced pair follows the available width as the desktop changes. */
 [data-editpage-grid] > [data-editpage-row] > [data-ep-pair],
@@ -143,7 +150,7 @@ function rowFor(list, point) {
 // A positioned region is a CSS grid. Each distinct start creates a track.
 // Spanning up to the next obstacle keeps empty space where the user put it,
 // and lets longer text or an expanded list push later rows down safely.
-const placement=['--ep-col','--ep-line','--ep-after','--ep-below'];
+const placement=['--ep-before','--ep-col','--ep-line','--ep-after','--ep-below'];
 const tracks=['--ep-columns','--ep-lines'];
 function copyProperties(old,next,properties) {
   for(const name of properties) {
@@ -175,11 +182,38 @@ function pairRows(entries,point) {
     }
   }
 }
+function resizeItem(p) {
+  if(!p.resize) return;
+  const o=JSON.parse(p.node.dataset.editpageOptions);
+  o.width=p.width;
+  p.node.style.width=p.width+'px';
+  p.node.dataset.editpageOptions=JSON.stringify(o);
+}
 function arrange(area,placements,point) {
   const children=[...area.children].filter(n=>!n.matches(item));
   const entries=point.entries.map(p=>({...p,node:p.id ? findItem(area,p.id) : children[p.index]}))
-    .filter(p=>p.node && !placements.some(m=>m.node===p.node));
-  entries.push(...placements);
+    .filter(p=>p.node && !p.margins && !placements.some(m=>m.node===p.node));
+  // Independently placed items span the grid, so crossing another item
+  // never resizes its column. Negative offsets reach into the region padding.
+  const positioned=p=>p.node.matches(item) && JSON.parse(p.node.dataset.editpageOptions).margins;
+  for(const p of placements) {
+    const m=positioned(p);
+    if(!m) {
+      p.node.style.removeProperty('--ep-before');
+      entries.push(p);
+      continue;
+    }
+    resizeItem(p);
+    unpair(p.node);
+    const style=p.node.style;
+    style.setProperty('--ep-col','1 / -1');
+    style.setProperty('--ep-line','1 / -1');
+    style.setProperty('--ep-before',p.left+'px');
+    style.setProperty('--ep-extra',p.top+'px');
+    style.setProperty('--ep-after',Math.min(0,point.available-p.left-p.width)+'px');
+    style.setProperty('--ep-below',Math.min(0,point.availableHeight-p.top-p.height || 0)+'px');
+    (area.hasAttribute('data-editpage-rows')?rowFor(area,{}):area).append(p.node);
+  }
   const starts=axis=>[...new Set([0,...entries.map(p=>p[axis])])].sort((a,b)=>a-b);
   const xs=starts('left'),ys=starts('top');
   // Offsets stay at the chosen pixel coordinates until the content stops
@@ -206,12 +240,7 @@ function arrange(area,placements,point) {
       if(q.top>=p.top+p.height+point.gap-.1) bottom=Math.min(bottom,q.top);
       else if(p.top<q.top+q.height+point.gap-.1 && q.left>p.left) right=Math.min(right,q.left);
     }
-    if(p.resize) {
-      const o=JSON.parse(p.node.dataset.editpageOptions);
-      o.width=p.width;
-      p.node.style.width=p.width+'px';
-      p.node.dataset.editpageOptions=JSON.stringify(o);
-    }
+    resizeItem(p);
     unpair(p.node);
     const s=p.node.style;
     s.removeProperty('--ep-extra');
@@ -325,7 +354,7 @@ function openLayout(source) {
       if (row.childElementCount) continue;
       row.remove();
     }
-    if (!root.querySelector(item)) return prefix.replace(sheet,'') + original + suffix;
+    if (!root.querySelector(item) && !root.querySelector('[data-ep-surface]')) return prefix.replace(sheet,'') + original + suffix;
     // An emptied region should accept its next item at the normal margin.
     for(const area of root.querySelectorAll('[data-editpage-grid]')) {
       if(area.querySelector(item)) continue;
@@ -345,6 +374,24 @@ function openLayout(source) {
     return prefix + start + root.outerHTML.replace(content,()=>content+original+close) + end + suffix;
   }
   return {root,save};
+}
+
+export function setPageEnd(source,height) {
+  const {root,save}=openLayout(source);
+  const main=root.querySelector('[data-editpage-main]');
+  let surface=main.querySelector(':scope > [data-ep-surface]');
+  if(!height) {
+    if(surface) surface.replaceWith(...surface.childNodes);
+  } else {
+    if(!surface) {
+      surface=document.createElement('div');
+      surface.append(...main.childNodes);
+      main.append(surface);
+    }
+    surface.dataset.epSurface=height;
+    surface.style.setProperty('--ep-end',height+'px');
+  }
+  return save();
 }
 
 function keepChildren(old, next) {

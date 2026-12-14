@@ -1,6 +1,7 @@
+import {marginMenu} from './margins.js';
 import {bulleted} from './bullets.js';
 import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=insert1';
-import {container, editable, parentId, structural} from './layout.js?v=lists1';
+import {container, editable, parentId, structural} from './layout.js?v=margins1';
 import {names, isBold} from './components.js?v=lists1';
 import {isHtml, pageLink} from './pages.js?v=insert1';
 
@@ -35,7 +36,7 @@ function input(holder,name,title,type,value) {
 }
 
 // The toolbar and Page Style use the same ordered list of named presets.
-export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets}) {
+export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets,setMargins}) {
   const type=el.dataset.editpageType;
   const doc=el.ownerDocument;
   const ids=choices(theme,type,options);
@@ -166,6 +167,7 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     }
     if(targets.length>1) menu('target','Region',targets,target,value=>{target=value;save();});
   }
+  if(!structural(type)) marginMenu(group(bar,'Margins'),fields.margins,theme.gap,setMargins);
   if(ids.font) {
     presetMenu('font');presetMenu('size');
     const bold=action(group(bar,'Bold'),'Bold','B',()=>{
