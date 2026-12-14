@@ -1,6 +1,6 @@
 import {paintText,editColours,setOffsets} from './textColours.js';
 import {bulleted,formatLines} from './bullets.js?v=ink1';
-import {labels, linkedText} from './components.js?v=ink1';
+import {labels, linkedText} from './components.js?v=icons1';
 
 export const editingCSS=`
 /* Edit mode already draws the hover overlay. */
@@ -38,7 +38,7 @@ function slotFor(el,target,index,field) {
         field='body';
       } else {
         host=el.querySelector(':scope > strong') || doc.createElement('strong');
-        if(!host.parentElement) el.prepend(host);
+        if(!host.parentElement) el.insertBefore(host,el.querySelector(':scope > :not([data-ep-collapse])'));
       }
     }
   } else if(type==='toggle') {

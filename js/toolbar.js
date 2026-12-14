@@ -1,9 +1,10 @@
+import {iconPicker} from './icons.js';
 import {swatches} from './textColours.js';
-import {marginMenu} from './margins.js?v=ink1';
+import {marginMenu} from './margins.js?v=icons1';
 import {bulleted} from './bullets.js?v=ink1';
 import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=ink1';
-import {container, editable, parentId, structural} from './layout.js?v=ink1';
-import {names, isBold} from './components.js?v=ink1';
+import {container, editable, parentId, structural} from './layout.js?v=icons1';
+import {names, isBold} from './components.js?v=icons1';
 import {isHtml, pageLink} from './pages.js?v=insert1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline',radius:'Corners'};
@@ -36,21 +37,38 @@ function input(holder,name,title,type,value) {
   return el;
 }
 
-function staticControl(bar,checked,change) {
-  const label=document.createElement('label');
-  label.className='check';
-  label.title='Keep this region visible while the page scrolls';
+function checkControl(bar,name,title,checked,change) {
+  const label=group(bar,title);
+  label.classList.add('palette','check-control');
   const box=document.createElement('input');
   box.type='checkbox';
-  box.name='static';
+  box.name=name;
+  box.setAttribute('aria-label',title);
   box.checked=checked;
   box.onchange=()=>change(box.checked);
-  label.append(box,'Static');
-  bar.append(label);
+  label.append(box);
+  label.firstChild.onclick=()=>box.click();
+}
+function staticControl(bar,checked,change) {
+  checkControl(bar,'static','Static',checked,change);
+}
+function compactField(bar,fields,save) {
+  const holder=group(bar,'Collapsed label');
+  const field=input(holder,'compactLabel','Collapsed label','text',fields.compactLabel);
+  field.placeholder='Text or icon';
+  field.maxLength=80;
+  field.className='compact-input';
+  field.oninput=()=>{fields.compactLabel=field.value;save();};
+  iconPicker(holder,'Insert collapsed icon',()=>[field.selectionStart,field.selectionEnd],(icon,range)=>{
+    const [a,b]=range||[field.value.length,field.value.length];
+    field.setRangeText(icon,a,b,'end');
+    field.oninput();
+    field.focus();
+  });
 }
 
 // The toolbar and Page Style use the same ordered list of named presets.
-export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets,setMargins,colourSelection,changeColour}) {
+export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets,setMargins,colourSelection,changeColour,insertIcon,collapse}) {
   const type=el.dataset.editpageType;
   const doc=el.ownerDocument;
   const ids=choices(theme,type,options);
@@ -213,6 +231,8 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
     save();
   });
   if(type==='sidebar') {
+    checkControl(bar,'collapsible','Collapsible',!!fields.collapsible,collapse);
+    if(fields.collapsible) compactField(bar,fields,save);
     const side=el.dataset.editpageRegion || options.side || 'left';
     const sideMenu=menu('side','Side',[pair('left','Left'),pair('right','Right')],side,value=>{
       fields.side=value;save();
@@ -232,7 +252,11 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
     if(targets.length>1) menu('target','Region',targets,target,value=>{target=value;save();});
   }
   if(!structural(type)) marginMenu(group(bar,'Margins'),fields.margins,theme,setMargins,addPreset);
+  if(['text','button'].includes(type) && el.parentElement.matches('[data-editpage-type=sidebar][data-ep-collapsible]')) {
+    compactField(bar,fields,save);
+  }
   if(ids.font) {
+    iconPicker(group(bar,'Icon'),'Insert icon',colourSelection,insertIcon);
     presetMenu('font');presetMenu('size');
     const bold=action(group(bar,'Bold'),'Bold','B',()=>{
       fields.bold=!isBold(type,fields);

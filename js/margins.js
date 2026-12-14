@@ -6,6 +6,7 @@ export function marginMenu(holder,current,theme,apply,addPreset) {
   const trigger=document.createElement('button');
   trigger.type='button';
   trigger.name='margins';
+  trigger.className="menu-trigger";
   const customActive=!!current && current!=='override' && !selected;
   trigger.textContent=selected?.name || (customActive?'Custom':current?'Override':'Default');
   trigger.title=trigger.textContent;
@@ -21,9 +22,6 @@ export function marginMenu(holder,current,theme,apply,addPreset) {
   const show=()=>{
     clearTimeout(timer);
     if(menu.matches(':popover-open')) return;
-    const pos=trigger.getBoundingClientRect();
-    menu.style.left=Math.max(6,Math.min(pos.left,innerWidth-210))+'px';
-    menu.style.top=pos.bottom+'px';
     menu.showPopover();
   };
   holder.onpointerenter=e=>{if(e.pointerType==='mouse') show();};

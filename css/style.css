@@ -153,8 +153,8 @@ fieldset {margin:0;padding:6px 0;border:0}
 #theme fieldset+fieldset {border-top:1px solid var(--line);padding-top:4px}
 #theme fieldset>button {margin-top:6px;color:var(--accent)}
 #theme .preset {display:grid;grid-template-columns:minmax(0,1fr) 45% 22px;gap:8px;align-items:center;min-height:34px}
-#theme .preset>button {font-size:17px;text-align:center;color:var(--muted)}
-#theme .preset>button:hover {color:#a22830}
+#theme .preset>button:not(.menu-trigger) {font-size:17px;text-align:center;color:var(--muted)}
+#theme .preset>button:not(.menu-trigger):hover {color:#a22830}
 #theme .preset input[type=color] {width:32px;height:30px;padding:0}
 #theme .style-pair {display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #theme .style-pair label {min-width:0}
@@ -176,13 +176,51 @@ fieldset {margin:0;padding:6px 0;border:0}
 .preset-editor label {display:grid;gap:4px;font-size:13px}
 .preset-editor input[type=color] {width:100%;height:36px;border:0;padding:0;cursor:pointer}
 .preset-editor form>div {display:flex;justify-content:flex-end;gap:14px}
-.preset-editor button:last-child {padding:6px 16px;color:white;background:var(--accent);border-radius:6px}
+.preset-editor form>div>button:last-child {padding:6px 16px;color:white;background:var(--accent);border-radius:6px}
 #theme .saved-value {display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
 #theme .saved-value button:last-child {color:var(--muted)}
 #properties .control>button[name=margins] {text-align:left;overflow:hidden;text-overflow:ellipsis;padding-right:22px;position:relative}
-#properties button[name=margins]::after {content:"";position:absolute;right:7px;top:10px;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .margin-menu {padding:4px;min-width:140px;max-width:200px;white-space:normal}
 .margin-menu>button {padding:6px 8px;border-radius:4px;overflow-wrap:anywhere}
 .margin-menu>button:hover {background:#e8edf5}
 .margin-menu>button:last-child {color:var(--accent)}
 .margin-menu form {padding:6px 8px}
+
+/* Match each menu to its trigger while allowing the contents to grow. */
+:root {--control-radius:5px}
+#properties .check-control input[type=checkbox] {
+  appearance:none;display:grid;place-items:center;cursor:pointer;
+  width:21px;height:21px;margin:0;padding:0;border:1px solid #0002;
+  box-shadow:0 0 0 1px #ccd2dd;border-radius:var(--control-radius);background:white;
+}
+#properties .check-control input[type=checkbox]:checked {background:var(--accent)}
+#properties .check-control input:checked::before {content:"";width:5px;height:10px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+#properties .check-control input:hover {outline:2px solid var(--accent);outline-offset:2px}
+.check-control span {cursor:pointer}
+.menu-trigger,#properties .control>.menu-trigger:not(.chip) {
+  position:relative;display:block;width:100%;max-width:160px;
+  border-radius:var(--control-radius);padding:4px 22px 4px 7px;
+  text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#f3f5f8;
+}
+#properties .control>.menu-trigger:not(.chip) {width:auto}
+.menu-trigger::after {content:"";position:absolute;right:7px;top:calc(50% - 4px);width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.menu-trigger[aria-expanded=true]::after,.control:has(:popover-open)>.menu-trigger::after {transform:rotate(225deg);top:calc(50% - 1px)}
+.menu-trigger:hover,.menu-trigger[aria-expanded=true] {background:#e8edf5}
+#properties .control>.menu-trigger.icon-trigger:not(.chip) {font:16px/1 EditPageIcons;padding-left:8px;min-width:43px}
+#properties .compact-input {width:92px;font-family:EditPageIcons,system-ui,sans-serif}
+.palette-menu {
+  font:13px/1.4 system-ui,sans-serif;border-radius:var(--control-radius);
+  max-width:calc(100vw - 12px);overscroll-behavior:contain;
+  box-shadow:0 3px 6px #1e2c420c,0 8px 22px #1e2c421a;
+}
+.choice-menu,.margin-menu {padding:4px;width:max-content;max-width:min(340px,calc(100vw - 12px))}
+.palette-menu>button,.margin-menu>button {border-radius:4px;padding:7px 9px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.palette-menu>button:is(:focus-visible,:hover) {background:#e8edf5;color:var(--accent)}
+.palette-menu .menu-add,.palette-menu>button[aria-label="Add colour"] {border-top:1px solid var(--line);margin-top:4px;color:var(--accent)}
+.icon-menu {width:min(366px,calc(100vw - 12px));padding:10px;overflow:hidden}
+.icon-menu:popover-open {display:flex;flex-direction:column;gap:8px}
+#properties .icon-menu input[type=search] {width:100%;max-width:none;height:32px;flex:none;padding:5px 9px}
+.icon-grid {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));overflow-y:auto;overscroll-behavior:contain;max-height:min(330px,52vh);scrollbar-width:thin;align-content:start}
+.icon-grid button {font:18px/1 EditPageIcons;display:grid;place-items:center;aspect-ratio:1;border-radius:var(--control-radius)}
+.icon-grid button:is(:hover,:focus-visible) {background:#e4edff;color:var(--accent);outline-offset:-2px}
+.icon-menu small {color:var(--muted);padding-left:4px}

@@ -19,6 +19,43 @@ const font = 'system-ui, sans-serif';
 // Reserve a consistent line for accents and descenders, regardless of the
 // letters typed. Only standalone text gets the compact, fixed inset.
 export const labelCSS = `
+[data-editpage-layout] [data-ep-collapsible] {
+  position:relative; transition:padding .2s ease;
+}
+[data-ep-collapse] {color:inherit;font:inherit}
+[data-ep-collapse] > summary {
+  display:flex;align-items:center;gap:.4em;justify-content:center;cursor:pointer;
+  list-style:none;min-height:1.8em;min-width:1.8em;border-radius:.35em;user-select:none;
+}
+[data-ep-collapse] > summary:hover {background:color-mix(in srgb,currentColor 9%,transparent)}
+[data-ep-collapse] > summary::-webkit-details-marker {display:none}
+[data-ep-collapse] > summary::after {
+  content:"";width:.42em;height:.42em;flex:none;border:solid currentColor;border-width:0 .12em .12em 0;
+  transform:rotate(-45deg);transition:transform .2s ease;
+}
+[data-ep-collapse][open] > summary::after,
+[data-editpage-region=right] > [data-ep-collapse]:not([open]) > summary::after {transform:rotate(135deg)}
+[data-editpage-region=right] > [data-ep-collapse][open] > summary::after {transform:rotate(-45deg)}
+[data-ep-collapse][open] {position:absolute;top:4px;right:4px;z-index:2;margin:0!important}
+[data-editpage-region=right] > [data-ep-collapse][open] {left:4px;right:auto}
+[data-ep-collapsible]:has(> [data-ep-collapse][open]) {padding-top:max(var(--ep-edge),2.25em)}
+[data-ep-collapse][open] span,[data-ep-compact] {display:none}
+[data-ep-collapsible]:has(> [data-ep-collapse]:not([open])) {
+  display:flex!important;flex-flow:column nowrap;align-items:center;padding:.5em!important;
+}
+[data-ep-collapsible]:has(> [data-ep-collapse]:not([open])) > :not([data-ep-collapse]):not(:has(> [data-ep-compact])) {display:none!important}
+[data-ep-collapse]:not([open]) ~ :has(> [data-ep-compact]) {
+  width:auto!important;max-width:100%!important;min-height:0!important;margin:0!important;align-self:center;
+}
+[data-ep-collapse]:not([open]) ~ * > [data-ep-compact] {display:inline}
+[data-ep-collapse]:not([open]) ~ :has(> [data-ep-compact]) > [data-editpage-text] {display:none}
+[data-ep-collapse]:not([open]) span,[data-ep-collapse]:not([open]) ~ * > [data-ep-compact],
+[data-ep-collapse][open] ~ * {animation:ep-reveal .2s ease}
+@media(prefers-reduced-motion:reduce) {
+  [data-ep-collapsible],[data-ep-collapse] > summary::after {transition:none!important}
+  [data-ep-collapsible] * {animation:none!important}
+}
+
 [data-ep-darken]:hover {
   box-shadow:inset 0 0 0 1px #45556838,inset 0 0 0 100vmax #60758f09;
 }
@@ -64,7 +101,7 @@ export function baseText(o, field='label', linkify=false) {
 }
 export const isBold=(type,o)=>o.bold ?? (type==='header' || type==='sidebar');
 function textStyle(o) {
-  return {fontFamily:o.pageFont?'var(--ep-font, '+o.font+')':o.font,
+  return {fontFamily:'EditPageIcons, '+(o.pageFont?'var(--ep-font, '+o.font+')':o.font),
     fontSize:o.size+'px',color:o.color,fontWeight:o.bold?'700':'400',whiteSpace:'pre-wrap',
     lineHeight:'1.4',boxSizing:'border-box'};
 }
@@ -143,6 +180,19 @@ export function component(type, options = {}) {
     const header = type === 'header';
     el = node(header ? 'header' : 'aside', {...text,backgroundColor:o.bg,...edge(type,o)});
     el.dataset.editpageRegion = header ? 'header' : o.side === 'right' ? 'right' : 'left';
+    if(!header && o.collapsible) {
+      el.dataset.epCollapsible='';
+      const toggle=node('details',{});
+      toggle.dataset.epCollapse='';
+      toggle.open=true;
+      const summary=node('summary',{});
+      summary.setAttribute('aria-label','Toggle '+(o.label||'sidebar'));
+      const compact=node('span',{});
+      compact.textContent=o.compactLabel||'';
+      summary.append(compact);
+      toggle.append(summary);
+      el.append(toggle);
+    }
     if (o.label) {
       const label = node('strong', {fontWeight:'inherit'});
       label.append(baseText(o,'label',true));
@@ -174,6 +224,13 @@ export function component(type, options = {}) {
   } else {
     el=node('p',{...text,backgroundColor:o.filled?o.bg:'transparent',margin:'0'});
     el.append(baseText(o,'label',true));
+  }
+  if((type==='text'||type==='button') && o.compactLabel) {
+    const compact=node('span',{});
+    compact.dataset.epCompact='';
+    compact.textContent=o.compactLabel;
+    el.append(compact);
+    if(o.label) el.setAttribute('aria-label',o.label);
   }
   if(type==='text') alignText(el,o);
   if(['button','toolbar','text','toggle'].includes(type) && (o.width || o.height)) {

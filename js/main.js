@@ -1,19 +1,23 @@
+import './dropdowns.js';
+import {installIcons} from './icons.js';
+import {editColours} from './textColours.js';
 import {presetEditor} from './presetEditor.js';
 import {recolour,swatches} from './textColours.js';
 import {installPageEnd,pageScroller} from './scrolling.js?v=static1';
 import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
-import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=static1';
+import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=icons1';
 import {pageHistory} from './history.js?v=insert1';
-import {hitTest,roots} from './selection.js?v=labels1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=ink1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=ink1';
+import {hitTest,roots} from './selection.js?v=icons1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=icons1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=icons1';
 import {starterFiles,pushStarter} from './starter.js';
 import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=ink1';
-import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=margins1';
-import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=ink1';
-import {setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=ink1';
+import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=icons1';
+import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=icons1';
+import {setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=icons1';
 import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
+installIcons(document);
 const $ = (s) => document.querySelector(s);
 const API = 'https://api.github.com';
 const S = { owner: '', repo: '', branch: '', token: '', tree: [], entries: new Map(), cache: new Map(), page: null, items: [],
@@ -487,6 +491,7 @@ function connectPreview() {
   if (!doc?.body || connectedDocument === doc || !doc.URL.startsWith(new URL('__p/'+S.sid+'.0/', document.baseURI).href)) return;
   clearInterval(readyTimer);
   connectedDocument = doc;
+  if(!doc.querySelector('style[data-ep-icon-library]')) installIcons(doc);
   const movementStyles=doc.createElement('style');
   movementStyles.dataset.editpageTransient='';
   movementStyles.textContent=editingCSS;
@@ -500,6 +505,11 @@ function connectPreview() {
   auto.checked=responsive(draft(S.page) || (S.cache.has(S.page)?sourceText():''));
   syncPreview();
   doc.addEventListener('toggle',e=>{
+    if(e.target.hasAttribute('data-ep-collapse')) {
+      const sidebar=editable(e.target);
+      if(!e.target.open && sidebar?.contains(S.sel)) selectItem(sidebar);
+      redraw();
+    }
     if(e.target.hasAttribute('data-ep-menu')) {
       if(!e.target.open && S.items.some(n=>n.closest('[data-editpage-type=sidebar]'))) selectItem(null);
       redraw();
@@ -531,7 +541,7 @@ function connectPreview() {
   });
   doc.addEventListener('keydown',formatShortcut);
   doc.addEventListener('click', (e) => {
-    if (!$('#select').checked || e.target.closest('[data-ep-menu],[data-ep-end]')) return;
+    if (!$('#select').checked || e.target.closest('[data-ep-menu],[data-ep-end],[data-ep-collapse]')) return;
     if (e.ctrlKey || e.metaKey) {
       const link=e.target.closest('a[href]'),summary=e.target.closest('summary');
       if(link) {
@@ -572,6 +582,7 @@ function connectPreview() {
     if(type==='toolbar' && !e.target.closest('button,a')) return;
     if(type==='toggle' && !e.target.closest('summary,[data-editpage-text]') &&
        el.querySelector(':scope > summary [data-editpage-text]')) return;
+    if(e.target.closest('[data-ep-collapse],[data-ep-compact]')) return;
     if(structural(type) && e.target===el && el.querySelector(':scope > strong')) return;
     e.preventDefault();
     selectItem(el,labelIndex(el,e.target));
@@ -843,6 +854,9 @@ function replaceControl(current,source) {
     if(el.open) copy.setAttribute('open','');
     if(el.scrollLeft || el.scrollTop) scroll.push([copy,el.scrollLeft,el.scrollTop]);
   }
+  if(current.hasAttribute('data-ep-collapsible') && next.hasAttribute('data-ep-collapsible')) {
+    next.querySelector('[data-ep-collapse]').open=current.querySelector('[data-ep-collapse]').open;
+  }
   current.replaceWith(next);
   for(const [el,x,y] of scroll) el.scrollTo(x,y);
   return next;
@@ -1003,6 +1017,34 @@ function editSelection(el,index=0) {
           }
         }
         saveLayout({id,type,options:next,target});
+      },
+      collapse(enabled) {
+        const item=S.sel;
+        const next={...settings(item),collapsible:enabled};
+        if(saveLayout({id,type,options:next,target:parentId(item)}) && S.sel) editSelection(S.sel,index);
+      },
+      insertIcon(icon,range) {
+        const item=S.sel;
+        if(item?.dataset.editpageId!==id) return;
+        const next=settings(item), field=range?.field||'label';
+        const items=type==='toolbar'?labels(next):null;
+        const text=(items?items[index]:next[field])||'';
+        const {start,end}=range||{start:0,end:0};
+        const insert=!range && text?icon+' ':icon;
+        const value=text.slice(0,start)+insert+text.slice(end);
+        if(type==='text') editColours(next,value,range,[{start,end,length:insert.length}]);
+        if(items) {
+          items[index]=value;
+          next.labels=items;
+          next.label=items.join(' | ');
+        } else next[field]=value;
+        item.querySelector('[data-ep-editor]')?.blur();
+        if(!saveLayout({id,type,options:next,target:parentId(item)},{caret:range}) || !S.sel) return;
+        editSelection(S.sel,index);
+        if(range) {
+          const pos=start+insert.length;
+          beginTyping(S.sel,{field,caret:{field,start:pos,end:pos}});
+        }
       },
       colourSelection:()=>textSelection(S.sel?.querySelector('[data-ep-editor]')),
       changeColour(range,from,to) {

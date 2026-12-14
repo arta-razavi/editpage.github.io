@@ -1,7 +1,7 @@
 import {findSeams,insertBetween} from './insert.js?v=insert1';
-import {insertion,mobilePeers} from './mobile.js?v=insert1';
-import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=labels1';
-import {editable, container, structural} from './layout.js?v=margins1';
+import {insertion,mobilePeers} from './mobile.js?v=icons1';
+import {canMarquee, enclosed, hitTest, marqueeRect} from './selection.js?v=icons1';
+import {editable, container, structural} from './layout.js?v=icons1';
 import {snapRect} from './snap.js?v=insert1';
 
 const id=el=>el?.dataset.editpageId;
@@ -45,7 +45,7 @@ function bounds(doc,area,gap) {
     height:Math.max(area.scrollHeight,area.clientHeight)-inset('Top')-inset('Bottom')};
 }
 function elements(area,host) {
-  if(host) return [...area.children].filter(n=>!n.matches('style,script'));
+  if(host) return [...area.children].filter(n=>!n.matches('style,script,[data-ep-collapse]'));
   return [...area.querySelectorAll('[data-editpage-rows] > [data-editpage-row] > [data-editpage-id]')];
 }
 function resizeRect(start,edge,dx,dy) {
@@ -251,7 +251,7 @@ export function enableMovement(doc,{enabled,selected,select,marquee,save,guide,r
   let drag,suppressClick=false;
   doc.addEventListener('pointerdown',e=>{
     suppressClick=false;
-    if(e.target.closest('[data-ep-menu],[data-ep-end]') || !enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
+    if(e.target.closest('[data-ep-menu],[data-ep-end],[data-ep-collapse]') || !enabled() || e.button!==0 || !e.isPrimary || e.ctrlKey || e.metaKey) return;
     const {el,border}=hitTest(e);
     if(e.target.isContentEditable) return;
     if(border || e.shiftKey && el) {

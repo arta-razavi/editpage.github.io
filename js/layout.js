@@ -1,6 +1,7 @@
-import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=static1';
+import {iconStyles} from './icons.js';
+import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=icons1';
 import {choices, styledOptions} from './theme.js?v=ink1';
-import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=ink1';
+import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=icons1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
@@ -217,7 +218,7 @@ function resizeItem(p) {
   p.node.dataset.editpageOptions=JSON.stringify(o);
 }
 function arrange(area,placements,point) {
-  const children=[...area.children].filter(n=>!n.matches(item));
+  const children=[...area.children].filter(n=>!n.matches(item) && !n.hasAttribute('data-ep-collapse'));
   const entries=point.entries.map(p=>({...p,node:p.id ? findItem(area,p.id) : children[p.index]}))
     .filter(p=>p.node && !p.margins && !placements.some(m=>m.node===p.node));
   // Independently placed items span the grid, so crossing another item
@@ -381,6 +382,7 @@ function openLayout(source) {
       if (row.childElementCount) continue;
       row.remove();
     }
+    prefix=prefix.replace(/<style data-ep-icon-font>[^<]*<\/style>/g,'');
     if (!root.querySelector(item) && !root.querySelector('[data-ep-surface]')) return prefix.replace(sheet,'') + original + suffix;
     // An emptied region should accept its next item at the normal margin.
     for(const area of root.querySelectorAll('[data-editpage-grid]')) {
@@ -398,6 +400,8 @@ function openLayout(source) {
     if (sheet.test(prefix)) prefix = prefix.replace(sheet,()=>style);
     else if (/<\/head\s*>/i.test(prefix)) prefix = prefix.replace(/<\/head\s*>/i,match=>style+match);
     else prefix += style;
+    const font=iconStyles(root.textContent);
+    if(font) prefix=prefix.replace(sheet,match=>match+'<style data-ep-icon-font>'+font+'</style>');
     return prefix + start + root.outerHTML.replace(content,()=>content+original+close) + end + suffix;
   }
   return {root,save};

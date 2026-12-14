@@ -39,7 +39,7 @@ export const mobileCSS=`
   ${root} [data-ep-menu] summary::-webkit-details-marker {display:none}
   ${root} [data-ep-menu] summary::before {content:"☰";font:20px system-ui}
   ${root} [data-ep-menu][open] summary::before {content:"×"}
-  ${root} [data-ep-menu]:not([open]) ~ [data-editpage-type=sidebar] {display:none}
+  ${root} [data-ep-menu]:not([open]) ~ [data-editpage-type=sidebar] {display:none!important}
   ${root} [data-editpage-type=sidebar] {border-bottom:1px solid #8884}
   ${root} [data-editpage-id] {
     margin:0!important; max-width:100%!important; min-width:0;
