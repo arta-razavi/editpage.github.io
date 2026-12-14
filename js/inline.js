@@ -1,6 +1,9 @@
-import {labels, linkedText} from './components.js?v=labels1';
+import {bulleted,formatLines} from './bullets.js';
+import {labels, linkedText} from './components.js?v=lists1';
 
 export const editingCSS=`
+/* Edit mode already draws the hover overlay. */
+[data-ep-darken]:hover {box-shadow:none!important}
 [data-editpage-id] {touch-action:none;user-select:none;cursor:pointer}
 [data-editpage-text] {cursor:default}
 html[data-ep-move],html[data-ep-move] * {cursor:move!important}
@@ -66,7 +69,7 @@ export function textSelection(slot) {
   return {field:slot.dataset.editpageText,start,end:start+range.toString().length};
 }
 
-export function editText(el,{target,point,index=0,field='label',selectAll=false,caret,save,redraw}) {
+export function editText(el,{target,point,index=0,field='label',selectAll=false,caret,save,redraw,listState}) {
   const slot=slotFor(el,target,index,field);
   if(!slot || slot.isContentEditable) return;
   const doc=el.ownerDocument, type=el.dataset.editpageType;
@@ -118,13 +121,43 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
     } else o[field]=value;
     save(o,before);
   };
+  const refreshList=()=>listState(bulleted(slot.textContent,textSelection(slot)));
+  if(type==='text') {
+    doc.addEventListener('selectionchange',refreshList);
+    slot.toggleBullets=(key='toggle')=>{
+      const value=slot.textContent;
+      const current=textSelection(slot) || {start:0,end:value.length};
+      const result=formatLines(value,current,key);
+      if(!result) return false;
+      before=current;
+      slot.replaceChildren(doc.createTextNode(result.text));
+      // A trailing newline needs a final line box for the browser caret.
+      if(result.text.endsWith("\n")) slot.append(doc.createElement("br"));
+      slot.focus({preventScroll:true});
+      selection.setBaseAndExtent(slot.firstChild,result.start,slot.firstChild,result.end);
+      slot.oninput();
+      refreshList();
+      return true;
+    };
+  }
   slot.onkeydown=e=>{
+    if(type==='text' && !e.isComposing) {
+      const key=e.shiftKey && e.key==='Tab'?'outdent':e.key;
+      if(['Tab','outdent','Backspace','Enter'].includes(key) && !(e.shiftKey && key==='Enter') &&
+         slot.toggleBullets(key)) {
+        e.preventDefault();
+        return;
+      }
+    }
     if(e.isComposing || (e.key!=='Enter' && e.key!=='Escape')) return;
     e.preventDefault();
     if(e.key==='Enter' && e.shiftKey) doc.execCommand('insertText',false,'\n');
     else slot.blur();
   };
   slot.onblur=()=>{
+    doc.removeEventListener('selectionchange',refreshList);
+    if(type==='text') listState(bulleted(slot.textContent));
+    delete slot.toggleBullets;
     slot.onbeforeinput=slot.oninput=slot.onkeydown=slot.onblur=null;
     const value=slot.textContent;
     for(const name of ['contenteditable','data-ep-editor','role','aria-label','aria-multiline']) slot.removeAttribute(name);

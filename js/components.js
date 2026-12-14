@@ -18,6 +18,9 @@ const font = 'system-ui, sans-serif';
 // Reserve a consistent line for accents and descenders, regardless of the
 // letters typed. Only standalone text gets the compact, fixed inset.
 export const labelCSS = `
+[data-ep-darken]:hover {
+  box-shadow:inset 0 0 0 1px #45556838,inset 0 0 0 100vmax #60758f09;
+}
 [data-editpage-type=text], [data-editpage-type=button] {
   display:inline-flex!important; align-items:center; justify-content:center; text-align:center;
 }
@@ -70,9 +73,16 @@ function buttonStyle(o) {
 }
 const toggleLabel={cursor:'pointer',fontWeight:'inherit',minHeight:'0'};
 
+function alignText(el,o) {
+  const align=['left','right'].includes(o.textAlign)?o.textAlign:'center';
+  el.style.textAlign=align;
+  el.style.justifyContent={left:'flex-start',center:'center',right:'flex-end'}[align];
+}
+
 // Update only the properties controlled by Page Style. Leave children, links,
 // placement and user-authored HTML in existing containers intact.
 export function restyle(el,type,o) {
+  if(type==='text') alignText(el,o);
   o={...o,bold:isBold(type,o)};
   if(type!=='image' && type!=='window') {
     const style=textStyle(o);
@@ -110,6 +120,7 @@ export function component(type, options = {}) {
   if (type === 'button' || (type === 'text' && o.buttonMode)) {
     el = node(o.href ? 'a' : 'button',type==='text' ? {...text,background:o.filled?o.bg:'transparent',border:'0',padding:'0',textDecoration:'none',cursor:'pointer'} : {...box,textDecoration:'none',cursor:'pointer'});
     if (o.href) el.setAttribute('href',destination(o.href)); else el.type='button';
+    if(type==='button' && o.darken) el.dataset.epDarken='';
     el.append(baseText(o));
   } else if (type === 'toolbar') {
     el=node('nav',{...box,display:'inline-flex',alignItems:'center',gap:'var(--ep-gap, 12px)',flexWrap:'wrap'});
@@ -155,6 +166,7 @@ export function component(type, options = {}) {
     el=node('p',{...text,backgroundColor:o.filled?o.bg:'transparent',margin:'0'});
     el.append(baseText(o,'label',true));
   }
+  if(type==='text') alignText(el,o);
   if(['button','toolbar','text','toggle'].includes(type) && (o.width || o.height)) {
     if(o.width) el.style.width=o.width+'px';
     if(o.height) el.style.minHeight=o.height+'px';

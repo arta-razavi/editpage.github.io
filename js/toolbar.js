@@ -1,6 +1,7 @@
+import {bulleted} from './bullets.js';
 import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=insert1';
-import {container, editable, parentId, structural} from './layout.js?v=labels1';
-import {names, isBold} from './components.js?v=labels1';
+import {container, editable, parentId, structural} from './layout.js?v=lists1';
+import {names, isBold} from './components.js?v=lists1';
 import {isHtml, pageLink} from './pages.js?v=insert1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline',radius:'Corners'};
@@ -34,7 +35,7 @@ function input(holder,name,title,type,value) {
 }
 
 // The toolbar and Page Style use the same ordered list of named presets.
-export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,editList}) {
+export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets}) {
   const type=el.dataset.editpageType;
   const doc=el.ownerDocument;
   const ids=choices(theme,type,options);
@@ -175,6 +176,35 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     bold.name='bold';bold.title='Bold (Ctrl+B)';
     bold.setAttribute('aria-pressed',String(isBold(type,fields)));
     bold.onmousedown=e=>e.preventDefault();
+  }
+  if(type==='text') {
+    const align=group(bar,'Align');
+    for(const value of ['left','center','right']) {
+      const button=action(align,'Align '+(value==='center'?'centre':value),'',()=>{
+        fields.textAlign=value;
+        for(const other of align.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other===button));
+        save();
+      });
+      button.onmousedown=e=>e.preventDefault();
+      button.setAttribute('aria-pressed',String((fields.textAlign||'center')===value));
+      const x={left:1,center:4,right:7}[value];
+      button.innerHTML=`<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="display:block">
+        <path stroke="currentColor" stroke-width="1.6" d="M1 2h14 M${x} 6h8 M1 10h14 M${x} 14h8"/></svg>`;
+    }
+    const list=action(group(bar,'List'),'Bulleted list','',toggleBullets);
+    list.innerHTML='<svg width="16" height="16" aria-hidden="true" style="display:block"><path stroke="currentColor" stroke-width="2" d="M1 3h2 M1 8h2 M1 13h2 M5 3h10 M5 8h10 M5 13h10"/></svg>';
+    list.name='bullets';
+    list.title='Bulleted list (Ctrl+Shift+8)';
+    list.onmousedown=e=>e.preventDefault();
+    list.setAttribute('aria-pressed',String(bulleted(fields.label||'')));
+  }
+  if(type==='button') {
+    const hover=action(group(bar,'Hover'),'Darken on hover','Darken',()=>{
+      fields.darken=!fields.darken;
+      hover.setAttribute('aria-pressed',String(fields.darken));
+      save();
+    });
+    hover.setAttribute('aria-pressed',String(!!fields.darken));
   }
   for(const key of ['color','bg','stroke']) if(ids[key]) colour(key);
   if(ids.radius) presetMenu('radius');

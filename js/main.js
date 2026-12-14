@@ -2,13 +2,13 @@ import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
 import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=insert1';
 import {pageHistory} from './history.js?v=insert1';
 import {hitTest,roots} from './selection.js?v=labels1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=labels1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=labels1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=lists1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=lists1';
 import {starterFiles,pushStarter} from './starter.js';
 import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=insert1';
 import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=labels1';
-import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=labels1';
-import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=labels1';
+import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=lists1';
+import {container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=lists1';
 import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
 const $ = (s) => document.querySelector(s);
@@ -484,7 +484,7 @@ function connectPreview() {
       else saveLayout({...drop,id:ids[0],move:true});
     }
   });
-  doc.addEventListener('keydown',boldShortcut);
+  doc.addEventListener('keydown',formatShortcut);
   doc.addEventListener('click', (e) => {
     if (!$('#select').checked || e.target.closest('[data-ep-menu]')) return;
     if (e.ctrlKey || e.metaKey) {
@@ -825,7 +825,7 @@ function saveLayout(change,{typing=false,merge,caret}={}) {
       }
       selectMany(result.ids.map(id=>findItem(doc,id)));
     } else if(typing || (samePlace && !requiresMigration(doc))) {
-      if(typing || change.options && el.querySelector('[data-ep-editor]') && settings(el).bold!==change.options.bold) {
+      if(typing || change.options && el.querySelector('[data-ep-editor]') && (settings(el).bold!==change.options.bold || settings(el).textAlign!==change.options.textAlign)) {
         el.dataset.editpageOptions=JSON.stringify(change.options);
         if(!typing) restyle(el,change.type,change.options);
       } else if(change.point) {
@@ -886,7 +886,9 @@ function clearTool() {
 function beginTyping(el,config) {
   if(!el) return;
   const merge=Symbol();
-  editText(el,{...config,index:selectedIndex,redraw,save:(options,caret)=>{
+  editText(el,{...config,index:selectedIndex,redraw,
+    listState:active=>properties.querySelector('[name=bullets]')?.setAttribute('aria-pressed',String(active)),
+    save:(options,caret)=>{
     if(S.sel!==el) return;
     saveLayout({type:el.dataset.editpageType,id:el.dataset.editpageId,options,target:parentId(el)},{typing:true,merge,caret});
   }});
@@ -913,6 +915,10 @@ function editSelection(el,index=0) {
         }
         saveLayout({id,type,options:next,target});
       },
+      toggleBullets() {
+        if(!S.sel?.querySelector('[data-ep-editor]')) beginTyping(S.sel,{selectAll:true});
+        S.sel?.querySelector('[data-ep-editor]')?.toggleBullets();
+      },
       editBody() {
         if(type==='toggle') S.sel.open=true;
         beginTyping(S.sel,{field:'body',selectAll:true});
@@ -929,7 +935,13 @@ function editSelection(el,index=0) {
     });
   } catch {clearTool();say('Could not read this element’s settings.',true);}
 }
-function boldShortcut(event) {
+function formatShortcut(event) {
+  if((event.metaKey || event.ctrlKey) && event.shiftKey && event.code==='Digit8' &&
+     !event.target.closest?.('input,textarea,select')) {
+    const list=properties.querySelector('[name=bullets]');
+    if(list) {event.preventDefault();list.click();}
+    return;
+  }
   if(!(event.ctrlKey || event.metaKey) || event.key.toLowerCase()!=='b' || event.altKey ||
      !S.sel || event.target.closest?.('input,textarea,select')) return;
   const bold=properties.querySelector('[name=bold]');
@@ -937,7 +949,7 @@ function boldShortcut(event) {
   event.preventDefault();
   bold.click();
 }
-document.addEventListener('keydown',boldShortcut);
+document.addEventListener('keydown',formatShortcut);
 let dragType=null,dragSize=null;
 const dropLayer=$('#drop-layer');
 function stopPaletteDrag(){dragType=null;dragSize=null;dropLayer.hidden=true;showGuides(null);}
