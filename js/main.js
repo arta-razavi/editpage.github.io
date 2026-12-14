@@ -113,6 +113,33 @@ navigator.serviceWorker?.addEventListener('message', async (e) => {
   } catch { port.postMessage(null); }
 });
 
+// Fullscreen is a view change only. Keep the current iframe and draft alive.
+const fullButton=$('#fullscreen'),topbar=$('.topbar');
+function fullView(active) {
+  document.documentElement.classList.toggle('fullscreen',active);
+  fullButton.setAttribute('aria-pressed',String(active));
+  fullButton.title=active?'Exit full screen (Esc)':'Enter full screen';
+  fullButton.setAttribute('aria-label',active?'Exit full screen':'Enter full screen');
+}
+document.addEventListener('fullscreenchange',()=>fullView(document.fullscreenElement===document.documentElement));
+fullButton.onclick=async()=>{
+  if(document.fullscreenElement) {
+    await document.exitFullscreen();
+  } else if(document.documentElement.classList.contains('fullscreen')) {
+    fullView(false);
+  } else {
+    // Embedded browsers may only allow the editor to fill the current tab.
+    try { await document.documentElement.requestFullscreen(); }
+    catch { fullView(true); }
+  }
+};
+function viewKey(event) {
+  if(event.key==='Tab') topbar.classList.add('keyboard');
+  if(event.key==='Escape' && !document.fullscreenElement && !topbar.querySelector(':popover-open')) fullView(false);
+}
+document.addEventListener('keydown',viewKey);
+document.addEventListener('pointermove',()=>topbar.classList.remove('keyboard'));
+
 // ---------- Preview ----------
 function stopPreview() {
   preview.stop();
@@ -478,6 +505,7 @@ function connectPreview() {
   },true);
   if(previous!==S.page) loadTheme(S.page).catch(err=>say(err.message,true));
   say('');
+  doc.addEventListener('keydown',viewKey);
   doc.addEventListener('keydown',changes.shortcut);
   doc.addEventListener('keydown',selectionKey);
   doc.addEventListener('keydown',escapeResize);
