@@ -1,7 +1,7 @@
 import {marginMenu} from './margins.js';
 import {bulleted} from './bullets.js';
 import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=insert1';
-import {container, editable, parentId, structural} from './layout.js?v=margins1';
+import {container, editable, parentId, structural} from './layout.js?v=static1';
 import {names, isBold} from './components.js?v=lists1';
 import {isHtml, pageLink} from './pages.js?v=insert1';
 
@@ -33,6 +33,19 @@ function input(holder,name,title,type,value) {
   el.setAttribute('aria-label',title);
   holder.append(el);
   return el;
+}
+
+function staticControl(bar,checked,change) {
+  const label=document.createElement('label');
+  label.className='check';
+  label.title='Keep this region visible while the page scrolls';
+  const box=document.createElement('input');
+  box.type='checkbox';
+  box.name='static';
+  box.checked=checked;
+  box.onchange=()=>change(box.checked);
+  label.append(box,'Static');
+  bar.append(label);
 }
 
 // The toolbar and Page Style use the same ordered list of named presets.
@@ -148,6 +161,10 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     }
     paint();
   }
+  if(structural(type)) staticControl(bar,fields.static!==false,value=>{
+    fields.static=value;
+    save();
+  });
   if(type==='sidebar') {
     const side=el.dataset.editpageRegion || options.side || 'left';
     const sideMenu=menu('side','Side',[pair('left','Left'),pair('right','Right')],side,value=>{
@@ -267,7 +284,7 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
 
 // These controls change the presentation on phones only. Content and links
 // stay on the single underlying element in both views.
-export function mobileToolbar(bar,{el,values,theme,index,count,change,reorder,reset}) {
+export function mobileToolbar(bar,{el,values,theme,index,count,change,reorder,reset,setStatic}) {
   bar.replaceChildren();
   bar.onkeydown=null;
   const tag=document.createElement('span');
@@ -283,6 +300,7 @@ export function mobileToolbar(bar,{el,values,theme,index,count,change,reorder,re
     return b;
   }
   const type=el.dataset.editpageType;
+  if(structural(type)) staticControl(bar,!el.hasAttribute('data-ep-scrolls'),setStatic);
   if(!structural(type)) {
     const align=select(group(bar,'Align'),'mobileAlign','Mobile alignment',
       [['left','Left'],['center','Centre'],['right','Right'],['fill','Full width']],values.align || 'left');

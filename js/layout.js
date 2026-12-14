@@ -1,4 +1,4 @@
-import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=insert1';
+import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=static1';
 import {choices, styledOptions} from './theme.js?v=insert1';
 import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=lists1';
 
@@ -95,6 +95,32 @@ body:has(> [data-editpage-layout]) {margin:0}
   margin:0 var(--ep-inset) var(--ep-below)!important;
   width:var(--ep-half)!important; max-width:calc(50% - var(--ep-space)/2 - var(--ep-inset))!important;
 }
+/* A scrolling header shares the outer scrollport with the page. A fixed
+   header stays in the first row while the body below it scrolls instead. */
+[data-editpage-layout]:has(> [data-ep-body]) {
+  height:100dvh; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr);
+}
+[data-ep-body] {
+  grid-area:2 / 1; min-height:0; display:grid; overflow:auto; container-type:size;
+  grid-template-columns:fit-content(44%) minmax(0,1fr) fit-content(44%);
+  grid-template-rows:0 auto; align-content:stretch;
+}
+[data-ep-body]:has(> [data-editpage-region=left]):has(> [data-editpage-region=right]) {
+  grid-template-columns:fit-content(31%) minmax(0,1fr) fit-content(31%);
+}
+[data-editpage-layout]:has(> [data-ep-scrolls]) {
+  overflow:auto; grid-template-rows:max-content minmax(min-content,1fr);
+}
+[data-editpage-layout] > [data-ep-scrolls] ~ [data-ep-body] {
+  overflow:visible; container-type:normal; min-height:min-content;
+}
+[data-ep-body] > [data-editpage-main] {overflow:visible}
+[data-ep-body] > [data-editpage-region]:not([data-ep-scrolls]) {
+  position:sticky; top:0; align-self:start; height:100cqh; max-height:100dvh;
+}
+[data-editpage-layout] > [data-ep-scrolls] ~ [data-ep-body] > [data-editpage-region]:not([data-ep-scrolls]) {
+  height:100dvh;
+}
 @container (max-width:480px) {
   [data-editpage-row] > [data-editpage-id] {--ep-indent:0px}
 }
@@ -124,6 +150,7 @@ const directItems = parent => [...parent.children].filter(n => n.matches(item));
 
 function makeItem(type,options,id) {
   const el = component(type, options);
+  if(structural(type)) el.toggleAttribute('data-ep-scrolls',options.static===false);
   el.dataset.editpageId = id;
   el.dataset.editpageType = type;
   el.dataset.editpageOptions = JSON.stringify(options);
@@ -136,7 +163,7 @@ function dock(root, el) {
   }
   if (side === 'header') root.prepend(el);
   else if (side === 'left') root.querySelector('[data-editpage-main]').before(el);
-  else root.append(el);
+  else root.querySelector('[data-editpage-main]').after(el);
 }
 function rowFor(list, point) {
   if (!point && list.lastElementChild) return list.lastElementChild;

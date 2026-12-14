@@ -1,15 +1,15 @@
-import {installPageEnd} from './scrolling.js';
+import {installPageEnd,pageScroller} from './scrolling.js?v=static1';
 import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
-import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=insert1';
+import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=static1';
 import {pageHistory} from './history.js?v=insert1';
 import {hitTest,roots} from './selection.js?v=labels1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=margins1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=static1';
 import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=lists1';
 import {starterFiles,pushStarter} from './starter.js';
 import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=insert1';
 import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=margins1';
 import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=lists1';
-import {setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=margins1';
+import {setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=static1';
 import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
 const $ = (s) => document.querySelector(s);
@@ -718,7 +718,7 @@ function capturePage(html=sourceText(),caret=textSelection(frame.contentDocument
   const ids=S.items.map(el=>el.dataset.editpageId);
   const opened=[],positions=[];
   if(doc) {
-    for(const el of doc.querySelectorAll('[data-editpage-id],[data-editpage-main]')) {
+    for(const el of [...doc.querySelectorAll('[data-editpage-id]'),pageScroller(doc)].filter(Boolean)) {
       const id=el.dataset.editpageId || '';
       if(el.open) opened.push(id);
       if(el.scrollLeft || el.scrollTop) positions.push([id,el.scrollLeft,el.scrollTop]);
@@ -826,6 +826,7 @@ function saveLayout(change,{typing=false,merge,caret}={}) {
     if(change.type==='button' && result.id) lastButtons.set(pageKey(),result.id);
     $('#select').checked=true;
     const doc=frame.contentDocument,el=S.sel;
+    const oldScroll=pageScroller(doc)?.scrollTop || 0;
     // Keep the iframe, selection, scroll position and undo history while typing.
     const samePlace=change.id && result.element && el?.dataset.editpageId===change.id &&
       parentId(el)===change.target && el.dataset.editpageRegion===result.element.dataset.editpageRegion;
@@ -852,7 +853,10 @@ function saveLayout(change,{typing=false,merge,caret}={}) {
       } else {
         S.items=[replaceControl(el,result.element)];
       }
-      if(!typing) prepareMobile(doc.querySelector('[data-editpage-layout]'));
+      if(!typing) {
+        prepareMobile(doc.querySelector('[data-editpage-layout]'));
+        if(structural(change.type)) pageScroller(doc).scrollTop=oldScroll;
+      }
       redraw();
     } else {
       pendingSelection={id:result.id,ids:result.ids,index:change.id?selectedIndex:0};
@@ -868,7 +872,7 @@ function restoreSelection(){
   const doc=frame.contentDocument;
   if(pending.positions) {
     for(const id of pending.opened) findItem(doc,id)?.setAttribute('open','');
-    for(const [id,x,y] of pending.positions) (id?findItem(doc,id):doc.querySelector('[data-editpage-main]'))?.scrollTo(x,y);
+    for(const [id,x,y] of pending.positions) (id?findItem(doc,id):pageScroller(doc))?.scrollTo(x,y);
     doc.defaultView.scrollTo(0,pending.scroll);
   }
   const items=(pending.ids || [pending.id]).map(id=>findItem(frame.contentDocument,id)).filter(Boolean);
@@ -906,7 +910,7 @@ function clearTool() {
   check.name='scrolling';
   check.checked=!!doc.querySelector('[data-ep-surface]');
   check.onchange=()=>{
-    const main=doc.querySelector('[data-editpage-main]');
+    const main=pageScroller(doc);
     const viewport=main?.clientHeight || frame.clientHeight;
     const end=Math.max(viewport-32,main?.scrollHeight>viewport?main.scrollHeight:0,64);
     if(savePageEnd(check.checked?end:null)) open(S.page);
@@ -932,6 +936,7 @@ function editSelection(el,index=0) {
     if(phoneMode()) {
       const peers=mobilePeers(el);
       return mobileToolbar(properties,{el,values:mobileOptions(el),theme:pageTheme,
+        setStatic:value=>saveLayout({id,type,options:{...settings(S.sel),static:value},target:parentId(S.sel)}),
         index:peers.indexOf(el),count:peers.length,change:patch=>adjustPhone(el,patch),
         reorder:index=>reorderPhone([el],index),reset:()=>savePhone([[el,null]])});
     }
@@ -1000,6 +1005,7 @@ $('#elements').parentElement.addEventListener('toggle',e=>{
 });
 function additionOptions(kind,type,side) {
   const defaults={label:type==='toolbar'?'Home | About':additions[kind]};
+  if(structural(type)) defaults.static=false;
   if(type==='sidebar') defaults.side=side;
   if(type==='toggle') defaults.body='Contents';
   if(kind==='linkText') defaults.buttonMode=true;

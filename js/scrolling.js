@@ -1,16 +1,23 @@
+export function pageScroller(doc) {
+  const body=doc.querySelector('[data-ep-body]');
+  if(!body) return doc.querySelector('[data-editpage-main]');
+  const layout=body.parentElement;
+  return layout.querySelector(':scope > [data-ep-scrolls]')?layout:body;
+}
+
 // The saved surface has a fixed cutoff. Extra space and the drag handle exist
 // only in the editing iframe, never in the source used for Preview or export.
 export function installPageEnd(doc,save) {
   const surface=doc.querySelector('[data-ep-surface]');
   if(!surface) return;
-  const main=surface.parentElement;
+  const scroller=()=>pageScroller(doc);
   const view=doc.defaultView;
   // The phone layout normally scrolls the document. Use the same scroll
   // container on both canvases while the handle is active.
   const style=doc.createElement('style');
   style.textContent=`
     [data-editpage-layout]:has([data-ep-end]) {height:100dvh!important}
-    [data-editpage-main]:has([data-ep-end]) {overflow:auto!important;min-height:0}
+    [data-editpage-layout] > [data-editpage-main]:has([data-ep-end]) {overflow:auto!important;min-height:0}
   `;
   doc.head.append(style);
   const line=doc.createElement('button');
@@ -27,9 +34,10 @@ export function installPageEnd(doc,save) {
   caption.style.cssText='background:#295dbf;padding:4px 12px;border-radius:12px;pointer-events:none';
   line.append(rule,caption,rule.cloneNode());
   let height=Number(surface.dataset.epSurface);
-  let extent=Math.max(height+main.clientHeight,main.clientHeight*3,3000);
+  let extent=3000;
   let drag,animation;
   function grow() {
+    const main=scroller();
     extent=Math.max(extent,height+main.clientHeight,main.scrollTop+2*main.clientHeight);
     if(surface.style.height!==extent+'px') surface.style.height=extent+'px';
   }
@@ -47,6 +55,7 @@ export function installPageEnd(doc,save) {
     } else draw(Number(surface.dataset.epSurface));
   }
   function move() {
+    const main=scroller();
     const r=main.getBoundingClientRect();
     const speed=!drag.moved?0:Math.max(-28,Math.min(28,drag.y<r.top+38?drag.y-r.top-38:
       drag.y>r.bottom-38?drag.y-r.bottom+38:0));
@@ -87,12 +96,12 @@ export function installPageEnd(doc,save) {
   };
   const escape=e=>{if(e.key==='Escape') finish(true);};
   doc.addEventListener('keydown',escape);
-  main.addEventListener('scroll',grow);
+  doc.addEventListener('scroll',grow,true);
   surface.append(line);
   draw(height);
   return ()=>{
     finish(true);
-    main.removeEventListener('scroll',grow);
+    doc.removeEventListener('scroll',grow,true);
     doc.removeEventListener('keydown',escape);
     line.remove();
     style.remove();

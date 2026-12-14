@@ -19,8 +19,17 @@ export const mobileCSS=`
   ${root} [data-editpage-region=header] {
     position:sticky; top:0; max-height:38dvh; overflow:auto; z-index:1;
   }
+  ${root}:has(> [data-editpage-region]) {height:100dvh}
+  ${root} > [data-editpage-main]:not(:only-child) {overflow:auto;min-height:0}
+  ${root} > [data-editpage-type=sidebar] {max-height:30dvh;overflow:auto}
+  ${root} > [data-editpage-region=header] {flex:none}
+  ${root} > [data-editpage-region=header][data-ep-scrolls] {position:static}
+  ${root} > [data-ep-body] {display:block;flex:1 0 auto}
+  ${root} > [data-ep-body] > [data-editpage-region] {
+    height:auto!important; max-height:38dvh; overflow:auto; top:44px; z-index:2;
+  }
   ${root} [data-ep-menu] {
-    display:block; font:500 16px/1.4 var(--ep-font,system-ui); color:var(--ep-menu-ink);
+    position:sticky; top:0; z-index:3; display:block; font:500 16px/1.4 var(--ep-font,system-ui); color:var(--ep-menu-ink);
     background:var(--ep-menu-bg); border-bottom:1px solid #8884;
   }
   ${root} [data-ep-menu] summary {
@@ -102,10 +111,24 @@ export function mobileRanks(peers,index,count=1) {
 
 export function prepareMobile(layout) {
   if(!layout) return;
-  const left=layout.querySelector(':scope > [data-editpage-region=left]');
-  const right=layout.querySelector(':scope > [data-editpage-region=right]');
-  const main=layout.querySelector(':scope > [data-editpage-main]');
-  let menu=layout.querySelector(':scope > [data-ep-menu]');
+  // Keep the existing main-only scrollport when every region is pinned.
+  let body=layout.querySelector(':scope > [data-ep-body]');
+  if(layout.querySelector('[data-editpage-region][data-ep-scrolls]')) {
+    if(!body) {
+      body=layout.ownerDocument.createElement('div');
+      body.dataset.epBody='';
+      layout.append(body);
+    }
+    for(const node of layout.querySelectorAll(':scope > :is([data-editpage-main],[data-ep-menu],[data-editpage-type=sidebar])')) body.append(node);
+  } else if(body) {
+    body.replaceWith(...body.childNodes);
+    body=null;
+  }
+  const area=body || layout;
+  const left=area.querySelector(':scope > [data-editpage-region=left]');
+  const right=area.querySelector(':scope > [data-editpage-region=right]');
+  const main=area.querySelector(':scope > [data-editpage-main]');
+  let menu=area.querySelector(':scope > [data-ep-menu]');
   if(left || right) {
     if(!menu) {
       menu=layout.ownerDocument.createElement('details');
