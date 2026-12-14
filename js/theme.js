@@ -1,3 +1,4 @@
+import {refreshColours} from './textColours.js';
 // Page Style owns shared values. Elements remember preset IDs so renaming a
 // preset or removing its neighbour never changes which one they use.
 export const families = [
@@ -69,6 +70,12 @@ function clean(value={},used=new Set()) {
       }
       list.push(preset(id,name || labels[group]+' '+i,raw));
     });
+  }
+  for(const key of ['dimensions','insets']) {
+    const list=Array.isArray(value[key])?value[key]:[];
+    theme[key]=list.filter(p=>p && typeof p.id==='string' && typeof p.name==='string' &&
+      (key==='dimensions'?Number.isInteger(p.value) && p.value>=1 && p.value<=8192:
+        ['top','right','bottom','left'].every(k=>Number.isInteger(p.value?.[k]) && p.value[k]>=0 && p.value[k]<=999)));
   }
   return theme;
 }
@@ -166,13 +173,14 @@ export function styledOptions(theme,type,options,ids) {
     result.presets[key]=item.id;
     result[key]=item.value;
   }
+  if(type==='text') refreshColours(result,theme.colors);
   result.pageFont=result.presets.font===theme.fonts[0].id;
   if(outlinedTypes.includes(type)) {
     result.outlined=options.outline==='show' || (options.outline!=='hide' && defaultOutline(type,theme));
   }
   return result;
 }
-export function themeControls(form, save) {
+export function themeControls(form, save, editPreset) {
   const f=form.elements;
   const lists={
     fonts:form.querySelector('#fonts'), sizes:form.querySelector('#sizes'), colors:form.querySelector('#swatches'),
@@ -226,6 +234,46 @@ export function themeControls(form, save) {
       name.focus();name.select();commit();
     };
   }
+  // Geometry values are copied on use. Editing a saved value should never
+  // move or resize elements that have since been placed by hand.
+  const geometry={dimensions:[],insets:[]};
+  function drawGeometry(group) {
+    const list=form.querySelector('#'+group);
+    list.replaceChildren();
+    for(const item of geometry[group]) {
+      const row=document.createElement('div');
+      row.className='saved-value';
+      const edit=document.createElement('button');
+      edit.type='button';
+      const size=group==='dimensions'?item.value:['top','right','bottom','left'].map(k=>item.value[k]).join(' / ');
+      edit.textContent=item.name;
+      edit.title='Edit '+item.name+' ('+size+' px)';
+      edit.onclick=()=>editPreset(group,item.value,next=>{
+        Object.assign(item,next);drawGeometry(group);commit();
+      },item);
+      const remove=document.createElement('button');
+      remove.type='button';
+      remove.textContent='×';
+      remove.setAttribute('aria-label','Remove '+item.name);
+      remove.onclick=()=>{
+        geometry[group]=geometry[group].filter(p=>p!==item);
+        drawGeometry(group);commit();
+      };
+      row.append(edit,remove);
+      list.append(row);
+    }
+    if(group==='dimensions') form.querySelector('#saved-lengths').replaceChildren(
+      ...geometry.dimensions.map(p=>new Option(p.name,p.value)));
+  }
+  for(const [group,id] of [['dimensions','dimension'],['insets','inset']]) {
+    form.querySelector('#add-'+id).onclick=()=>editPreset(group,group==='dimensions'?120:
+      {top:12,right:12,bottom:12,left:12},item=>{
+        geometry[group].push(item);drawGeometry(group);commit();
+      });
+  }
+  function colourChoices(colours) {
+    form.querySelector('#saved-colours').replaceChildren(...colours.map(p=>new Option(p.name,p.value)));
+  }
   function commit(){
     if(!form.checkValidity()) return;
     const values={background:f.background.value,outlineColor:f.outlineColor.value,outlines:f.outlines.checked};
@@ -236,11 +284,17 @@ export function themeControls(form, save) {
         return preset(row.dataset.id,name.value,input.type==='number'?input.valueAsNumber:input.value);
       });
     }
-    save(clean(values));
+    colourChoices(values.colors);
+    save(clean({...values,...geometry}));
   }
   form.onsubmit=e=>e.preventDefault();
   form.addEventListener('input',commit);
   return values=>{
+    colourChoices(values.colors);
+    for(const group of Object.keys(geometry)) {
+      geometry[group]=structuredClone(values[group]||[]);
+      drawGeometry(group);
+    }
     for(const key of [...lengths,'background','outlineColor']) f[key].value=values[key];
     f.outlines.checked=values.outlines;
     for(const [group,list] of Object.entries(lists)) {

@@ -1,16 +1,19 @@
 // Each side sets a minimum distance from the region edge and nearby controls.
 const sides=['top','right','bottom','left'];
-export function marginMenu(holder,current,gap,apply) {
+export function marginMenu(holder,current,theme,apply,addPreset) {
+  const {gap,insets}=theme;
+  const selected=insets.find(item=>sides.every(k=>item.value[k]===current?.[k]));
   const trigger=document.createElement('button');
   trigger.type='button';
   trigger.name='margins';
-  trigger.textContent=(current==='override'?'Override':current?'Custom':'Default')+' ▾';
+  const customActive=!!current && current!=='override' && !selected;
+  trigger.textContent=selected?.name || (customActive?'Custom':current?'Override':'Default');
+  trigger.title=trigger.textContent;
   trigger.setAttribute('aria-label','Margins');
   trigger.setAttribute('aria-expanded','false');
   const menu=document.createElement('div');
-  menu.className='palette-menu';
+  menu.className='palette-menu margin-menu';
   menu.popover='auto';
-  menu.style.width='198px';
   menu.setAttribute('role','group');
   menu.setAttribute('aria-label','Element margins');
   holder.append(trigger,menu);
@@ -31,16 +34,11 @@ export function marginMenu(holder,current,gap,apply) {
   };
   trigger.onclick=show;
   menu.ontoggle=()=>trigger.setAttribute('aria-expanded',String(menu.matches(':popover-open')));
-  function option(label,selected,run) {
+  function option(label,run) {
     const button=document.createElement('button');
     button.type='button';
     button.textContent=label;
-    button.style.padding='6px';
     button.onclick=run;
-    if(selected) {
-      button.style.fontWeight='650';
-      button.style.color='var(--accent)';
-    }
     menu.append(button);
     return button;
   }
@@ -48,7 +46,12 @@ export function marginMenu(holder,current,gap,apply) {
     menu.hidePopover();
     apply(value);
   };
-  const custom=option('Custom margin',current && current!=='override',()=>{
+  if(current) option('Default',()=>choose(null));
+  if(current!=='override') option('Override',()=>choose('override')).title='Allow overlap and drag to the edges';
+  for(const item of insets) {
+    if(item!==selected) option(item.name,()=>choose(item.value));
+  }
+  const custom=option(customActive?'Edit values':'Custom margin',()=>{
     form.hidden=!form.hidden;
     custom.setAttribute('aria-expanded',String(!form.hidden));
     if(!form.hidden) form.elements.top.select();
@@ -64,6 +67,7 @@ export function marginMenu(holder,current,gap,apply) {
     label.textContent=side[0].toUpperCase()+side.slice(1);
     const input=document.createElement('input');
     Object.assign(input,{name:side,type:'number',min:0,max:999,required:true,value:current?.[side]??gap});
+    input.setAttribute('list','saved-lengths');
     label.append(input);
     grid.append(label);
   }
@@ -77,6 +81,10 @@ export function marginMenu(holder,current,gap,apply) {
     choose(Object.fromEntries(sides.map(side=>[side,form.elements[side].valueAsNumber])));
   };
   menu.append(form);
-  option('Override',current==='override',()=>choose('override')).title='Allow overlap and drag to the edges';
-  option('Page default',!current,()=>choose(null));
+  option('+ Add margin',()=>{
+    if(!form.reportValidity()) return;
+    const values=Object.fromEntries(sides.map(side=>[side,form.elements[side].valueAsNumber]));
+    menu.hidePopover();
+    addPreset('insets',values,item=>apply(item.value));
+  });
 }

@@ -1,8 +1,9 @@
-import {marginMenu} from './margins.js';
-import {bulleted} from './bullets.js';
-import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=insert1';
-import {container, editable, parentId, structural} from './layout.js?v=static1';
-import {names, isBold} from './components.js?v=lists1';
+import {swatches} from './textColours.js';
+import {marginMenu} from './margins.js?v=ink1';
+import {bulleted} from './bullets.js?v=ink1';
+import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=ink1';
+import {container, editable, parentId, structural} from './layout.js?v=ink1';
+import {names, isBold} from './components.js?v=ink1';
 import {isHtml, pageLink} from './pages.js?v=insert1';
 
 const captions={font:'Font',size:'Size',color:'Text colour',bg:'Background',stroke:'Outline',radius:'Corners'};
@@ -49,7 +50,7 @@ function staticControl(bar,checked,change) {
 }
 
 // The toolbar and Page Style use the same ordered list of named presets.
-export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets,setMargins}) {
+export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change,editBody,editList,toggleBullets,setMargins,colourSelection,changeColour}) {
   const type=el.dataset.editpageType;
   const doc=el.ownerDocument;
   const ids=choices(theme,type,options);
@@ -79,28 +80,53 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     return button;
   }
   function dimension(name,title) {
-    const field=input(group(bar,title),name,title,'number',fields[name]);
+    const holder=group(bar,title);
+    const field=input(holder,name,title,'number',fields[name]);
+    field.setAttribute('list','saved-lengths');
+    action(holder,'Add '+name+' preset','+',()=>{
+      addPreset('dimensions',field.valueAsNumber||120,item=>{
+        fields[name]=item.value;
+        save();
+      });
+    });
     field.min=1; field.max=8192; field.required=true;
     field.oninput=()=>{if(field.validity.valid){fields[name]=field.value;save();}};
     field.onblur=()=>{field.value=fields[name];};
   }
   function presetMenu(key) {
     const list=presets(theme,key);
-    menu(key,captions[key],list.map(p=>pair(p.id,p.name)),ids[key],id=>{
-      ids[key]=id;
-      save();
+    const groupName={font:'fonts',size:'sizes',radius:'radii'}[key];
+    const field=menu(key,captions[key],[...list.map(p=>pair(p.id,p.name)),pair('+','+ Add '+key)],ids[key],id=>{
+      if(id==='+') {
+        field.value=ids[key];
+        addPreset(groupName,fields[key],item=>{
+          ids[key]=item.id;
+          save();
+        });
+      } else {
+        ids[key]=id;
+        save();
+      }
     });
   }
-  function colour(key) {
+  function colour(key,holder=group(bar,captions[key]),ink=null) {
     const list=presets(theme,key);
     const title=captions[key], stroke=key==='stroke';
-    const holder=group(bar,title);
     holder.classList.add('palette');
     const trigger=document.createElement('button');
     trigger.type='button'; trigger.name=key;
     trigger.className='chip';
     trigger.setAttribute('aria-label',title);
     trigger.title=title;
+    let range;
+    if(ink) {
+      trigger.dataset.ink=ink.value;
+      trigger.title=title+' '+ink.value+' — change selected text or all matching text';
+      trigger.setAttribute('aria-label',title+' '+ink.value);
+      trigger.onpointerdown=()=>{range=colourSelection();};
+      trigger.onmousedown=e=>e.preventDefault();
+      trigger.onkeydown=()=>{range=colourSelection();};
+    }
     const popup=document.createElement('div');
     popup.className='palette-menu'; popup.popover='auto';
     popup.setAttribute('role','group');popup.setAttribute('aria-label',title+' choices');
@@ -109,11 +135,11 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     const fill=key==='bg' && type==='text';
     let enabled=fill ? !!fields.filled : !stroke || fields.outlined!==false;
     function paint() {
-      const picked=list.find(p=>p.id===ids[key]);
+      const picked=ink||list.find(p=>p.id===ids[key]);
       trigger.style.backgroundColor=picked?.value || fields[key] || '#d5d9e2';
       trigger.classList.toggle('no-colour',!enabled);
       for(const chip of popup.querySelectorAll('[data-colour]')) {
-        chip.setAttribute('aria-pressed',String(chip.dataset.colour===ids[key] && enabled));
+        chip.setAttribute('aria-pressed',String(chip.dataset.colour===(ink?.id||ids[key]) && enabled));
       }
     }
     popup.addEventListener('beforetoggle',event=>{
@@ -123,6 +149,11 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
       popup.style.top=bar.getBoundingClientRect().bottom+4+'px';
     });
     function choose(id,value) {
+      if(ink) {
+        if(popup.matches(':popover-open')) popup.hidePopover();
+        changeColour(range,ink.value,{id,value});
+        return;
+      }
       ids[key]=id;
       fields[key]=value;
       if(fill){fields.filled=true;enabled=true;}
@@ -139,8 +170,24 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
       chip.dataset.colour=p.id;
       chip.title=p.name;
       chip.setAttribute('aria-label',chip.title);
-      chip.onclick=()=>{choose(p.id,p.value);popup.hidePopover();};
+      chip.onclick=()=>{if(!ink) popup.hidePopover();choose(p.id,p.value);};
       grid.append(chip);
+    });
+    if(ink) {
+      const label=document.createElement('label');
+      label.className='check';
+      label.style.marginTop='10px';
+      const custom=document.createElement('input');
+      custom.type='color';
+      custom.value=ink.value;
+      custom.style.cssText='width:26px;height:24px;border:none;padding:0;cursor:pointer';
+      custom.onchange=()=>choose(list.find(p=>p.value===custom.value)?.id,custom.value);
+      label.append(custom,'Custom');
+      popup.append(label);
+    }
+    action(popup,'Add colour','+ Add colour',()=>{
+      popup.hidePopover();
+      addPreset('colors',ink?.value||fields[key],item=>choose(item.id,item.value));
     });
     if(fill) action(popup,'Transparent','Transparent',()=>{
       fields.filled=false;enabled=false;paint();save();popup.hidePopover();
@@ -184,7 +231,7 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     }
     if(targets.length>1) menu('target','Region',targets,target,value=>{target=value;save();});
   }
-  if(!structural(type)) marginMenu(group(bar,'Margins'),fields.margins,theme.gap,setMargins);
+  if(!structural(type)) marginMenu(group(bar,'Margins'),fields.margins,theme,setMargins,addPreset);
   if(ids.font) {
     presetMenu('font');presetMenu('size');
     const bold=action(group(bar,'Bold'),'Bold','B',()=>{
@@ -225,7 +272,13 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
     });
     hover.setAttribute('aria-pressed',String(!!fields.darken));
   }
-  for(const key of ['color','bg','stroke']) if(ids[key]) colour(key);
+  if(type==='text') {
+    const holder=group(bar,captions.color);
+    const colours=swatches(fields);
+    holder.style.gridTemplateColumns='repeat('+colours.length+',minmax(23px,1fr))';
+    for(const ink of colours) colour('color',holder,ink);
+  } else if(ids.color) colour('color');
+  for(const key of ['bg','stroke']) if(ids[key]) colour(key);
   if(ids.radius) presetMenu('radius');
   if(type==='window' || type==='image') {
     dimension('width','Width');dimension('height','Height');
@@ -284,7 +337,7 @@ export function toolbar(bar,{el,options,theme,page,tree,index=0,change,editBody,
 
 // These controls change the presentation on phones only. Content and links
 // stay on the single underlying element in both views.
-export function mobileToolbar(bar,{el,values,theme,index,count,change,reorder,reset,setStatic}) {
+export function mobileToolbar(bar,{el,addPreset,values,theme,index,count,change,reorder,reset,setStatic}) {
   bar.replaceChildren();
   bar.onkeydown=null;
   const tag=document.createElement('span');
@@ -313,8 +366,13 @@ export function mobileToolbar(bar,{el,values,theme,index,count,change,reorder,re
   }
   if(type!=='image' && type!=='window') {
     const size=select(group(bar,'Text size'),'mobileSize','Mobile text size',
-      [['','Auto'],...theme.sizes.map(s=>pair(s.id,s.name))],values.size || '');
-    size.onchange=()=>change({size:size.value||undefined,sizePx:theme.sizes.find(p=>p.id===size.value)?.value});
+      [['','Auto'],...theme.sizes.map(s=>pair(s.id,s.name)),pair('+','+ Add size')],values.size || '');
+    size.onchange=()=>{
+      if(size.value==='+') {
+        size.value=values.size||'';
+        addPreset('sizes',values.sizePx||theme.sizes[0].value,item=>change({size:item.id,sizePx:item.value}));
+      } else change({size:size.value||undefined,sizePx:theme.sizes.find(p=>p.id===size.value)?.value});
+    };
   }
   const button=action(bar,'Reset mobile layout for this element','Reset mobile',reset);
   button.className='split-pair';

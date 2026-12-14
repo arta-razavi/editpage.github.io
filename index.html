@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>EditPage</title>
-  <link rel="stylesheet" href="css/style.css?v=full1">
+  <link rel="stylesheet" href="css/style.css?v=ink1">
 </head>
 <body>
   <aside id="left" aria-label="Workspace sidebar">
@@ -42,15 +42,23 @@
           <fieldset><legend>Colour presets</legend>
             <div id="swatches"></div><button id="add-colour" type="button">+ Add colour</button>
           </fieldset>
-          <label class="page-background">Page background<input type="color" name="background"></label>
-          <label class="page-background">Default outline<input type="color" name="outlineColor"></label>
+          <datalist id="saved-colours"></datalist>
+          <label class="page-background">Page background<input type="color" name="background" list="saved-colours"></label>
+          <label class="page-background">Default outline<input type="color" name="outlineColor" list="saved-colours"></label>
           <label class="check"><input name="outlines" type="checkbox"> Show button outlines</label>
           <fieldset><legend>Corner radius (px)</legend>
             <div id="radii"></div><button id="add-radius" type="button">+ Add radius</button>
           </fieldset>
+          <fieldset><legend>Dimensions (px)</legend>
+            <div id="dimensions"></div><button type="button" id="add-dimension">+ Add dimension</button>
+          </fieldset>
+          <fieldset><legend>Margin presets (px)</legend>
+            <div id="insets"></div><button type="button" id="add-inset">+ Add margin</button>
+          </fieldset>
+          <datalist id="saved-lengths"></datalist>
           <div class="style-pair">
-            <label>Edge margin (px)<input name="margin" type="number" min="0" max="999" required></label>
-            <label>Element gap (px)<input name="gap" type="number" min="0" max="999" required></label>
+            <label>Edge margin (px)<input name="margin" list="saved-lengths" type="number" min="0" max="999" required></label>
+            <label>Element gap (px)<input name="gap" list="saved-lengths" type="number" min="0" max="999" required></label>
           </div>
         </form>
       </div></details>
@@ -112,6 +120,6 @@
       <div id="drop-layer" hidden></div>
     </div>
   </main>
-  <script type="module" src="js/main.js?v=full1"></script>
+  <script type="module" src="js/main.js?v=ink1"></script>
 </body>
 </html>

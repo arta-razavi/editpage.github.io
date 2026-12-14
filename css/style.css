@@ -169,3 +169,20 @@ fieldset {margin:0;padding:6px 0;border:0}
 #pick.resizable.phone.right [data-edge=w],#pick.resizable.phone.right [data-edge=sw] {display:grid}
 #settings #mobile-tip {color:var(--accent);line-height:1.45}
 #upgrade {margin-top:8px;color:var(--accent);font-size:13px}
+
+.preset-editor {width:min(310px,92vw);border:1px solid var(--line);border-radius:12px;padding:20px;color:var(--ink);box-shadow:0 12px 48px #152b4930}
+.preset-editor::backdrop {background:#18263836}
+.preset-editor form {display:grid;gap:14px}
+.preset-editor label {display:grid;gap:4px;font-size:13px}
+.preset-editor input[type=color] {width:100%;height:36px;border:0;padding:0;cursor:pointer}
+.preset-editor form>div {display:flex;justify-content:flex-end;gap:14px}
+.preset-editor button:last-child {padding:6px 16px;color:white;background:var(--accent);border-radius:6px}
+#theme .saved-value {display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+#theme .saved-value button:last-child {color:var(--muted)}
+#properties .control>button[name=margins] {text-align:left;overflow:hidden;text-overflow:ellipsis;padding-right:22px;position:relative}
+#properties button[name=margins]::after {content:"";position:absolute;right:7px;top:10px;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.margin-menu {padding:4px;min-width:140px;max-width:200px;white-space:normal}
+.margin-menu>button {padding:6px 8px;border-radius:4px;overflow-wrap:anywhere}
+.margin-menu>button:hover {background:#e8edf5}
+.margin-menu>button:last-child {color:var(--accent)}
+.margin-menu form {padding:6px 8px}

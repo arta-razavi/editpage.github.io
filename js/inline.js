@@ -1,5 +1,6 @@
-import {bulleted,formatLines} from './bullets.js';
-import {labels, linkedText} from './components.js?v=lists1';
+import {paintText,editColours,setOffsets} from './textColours.js';
+import {bulleted,formatLines} from './bullets.js?v=ink1';
+import {labels, linkedText} from './components.js?v=ink1';
 
 export const editingCSS=`
 /* Edit mode already draws the hover overlay. */
@@ -77,6 +78,7 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
   const autoLink=(type==='text' && el.matches('p')) || ['sidebar','header'].includes(type) || field==='body';
   const content=slot.textContent;
   slot.textContent=content;
+  if(type==='text') paintText(slot,settings(el));
   slot.contentEditable='plaintext-only';
   slot.dataset.epEditor='';
   slot.setAttribute('role','textbox');
@@ -87,8 +89,7 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
   const range=doc.createRange();
   range.selectNodeContents(slot);
   if(caret && slot.firstChild) {
-    range.setStart(slot.firstChild,Math.min(caret.start,content.length));
-    range.setEnd(slot.firstChild,Math.min(caret.end,content.length));
+    setOffsets(slot,range,caret);
   } else if(!selectAll) {
     range.collapse(false);
     const caret=point && (doc.caretPositionFromPoint?.(point.clientX,point.clientY) ||
@@ -111,10 +112,27 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
   }
   selection.removeAllRanges();
   selection.addRange(range);
-  let before;
+  let before,edits;
+  function repaint(o,value,caret) {
+    slot.textContent=value;
+    paintText(slot,o);
+    if(value.endsWith('\n')) slot.append(doc.createElement('br'));
+    if(!caret) return;
+    const next=doc.createRange();
+    next.selectNodeContents(slot);
+    setOffsets(slot,next,caret);
+    selection.removeAllRanges();
+    selection.addRange(next);
+  }
   slot.onbeforeinput=()=>{before=textSelection(slot);};
-  slot.oninput=()=>{
+  slot.oninput=event=>{
     const o=settings(el), value=slot.textContent;
+    if(type==='text' && o.colorRuns) {
+      editColours(o,value,before,edits);
+      slot.style.color=el.style.color=o.color;
+      if(!event?.isComposing) repaint(o,value,textSelection(slot));
+    }
+    edits=undefined;
     if(type==='toolbar') {
       o.labels=labels(o);o.labels[index]=value;
       o.label=o.labels.join(' | ');
@@ -130,6 +148,7 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
       const result=formatLines(value,current,key);
       if(!result) return false;
       before=current;
+      edits=result.edits;
       slot.replaceChildren(doc.createTextNode(result.text));
       // A trailing newline needs a final line box for the browser caret.
       if(result.text.endsWith("\n")) slot.append(doc.createElement("br"));
@@ -164,6 +183,7 @@ export function editText(el,{target,point,index=0,field='label',selectAll=false,
     slot.replaceChildren();
     if(autoLink) linkedText(slot,value);
     else slot.textContent=value;
+    if(type==='text') paintText(slot,settings(el));
     if(!value) slot.dataset.placeholder=field==='body'?'Description':'Text';
     if(!value && (field==='body'||type==='header'||type==='sidebar')) {
       if(type==='toggle') slot.remove();

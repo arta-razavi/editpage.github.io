@@ -1,15 +1,17 @@
+import {presetEditor} from './presetEditor.js';
+import {recolour,swatches} from './textColours.js';
 import {installPageEnd,pageScroller} from './scrolling.js?v=static1';
 import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
 import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=static1';
 import {pageHistory} from './history.js?v=insert1';
 import {hitTest,roots} from './selection.js?v=labels1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=static1';
-import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=lists1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=ink1';
+import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=ink1';
 import {starterFiles,pushStarter} from './starter.js';
-import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=insert1';
+import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=ink1';
 import {enableMovement, enableResize, dropAt, splitPair, phoneAddition} from './move.js?v=margins1';
-import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=lists1';
-import {setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=static1';
+import {component, labels, restyle, names, disclosureCSS, labelCSS} from './components.js?v=ink1';
+import {setPageEnd, container, editable, findItem, layoutCSS, parentId, structural, restyleItems, restyleLayout, updateLayout, mobileLayout, setResponsive, responsive, upgradeDraft, needsMobile} from './layout.js?v=ink1';
 import {blankPage, folder, isHtml, pagePath, restorePages} from './pages.js?v=insert1';
 
 const $ = (s) => document.querySelector(s);
@@ -336,7 +338,7 @@ function savePhone(updates) {
   try {
     const source=sourceText();
     const changes=updates.map(([el,values])=>[el.dataset.editpageId,values]);
-    storeDraft(mobileLayout(source,changes),source);
+    storeDraft(writeTheme(mobileLayout(source,changes),pageTheme,true),source);
     for(const [el,values] of updates) {
       if(values) el.dataset.epMobile=JSON.stringify(values);
       else delete el.dataset.epMobile;
@@ -812,7 +814,7 @@ const showTheme=themeControls(themeForm,values=>{
     syncMode();
     redraw();
   } catch(error){say(error.message,true);}
-});
+},presetEditor);
 showTheme(pageTheme);
 async function loadTheme(page) {
   const key=draftKey(page);
@@ -953,22 +955,39 @@ function beginTyping(el,config) {
   editText(el,{...config,index:selectedIndex,redraw,
     listState:active=>properties.querySelector('[name=bullets]')?.setAttribute('aria-pressed',String(active)),
     save:(options,caret)=>{
-    if(S.sel!==el) return;
-    saveLayout({type:el.dataset.editpageType,id:el.dataset.editpageId,options,target:parentId(el)},{typing:true,merge,caret});
-  }});
+      if(S.sel!==el) return;
+      const type=el.dataset.editpageType;
+      const colours=o=>swatches(o).map(r=>r.value).join();
+      const changed=type==='text' && colours(settings(el))!==colours(options);
+      saveLayout({type,id:el.dataset.editpageId,options,target:parentId(el)},{typing:true,merge,caret});
+      if(changed) editSelection(el);
+    }
+  });
 }
 function editSelection(el,index=0) {
   try {
     const {editpageId:id,editpageType:type}=el.dataset;
     const options=settings(el);
+    function addPreset(group,value,apply) {
+      const theme=pageTheme;
+      presetEditor(group,value,preset=>{
+        if(theme!==pageTheme || S.sel?.dataset.editpageId!==id) return;
+        const before=sourceText();
+        theme[group].push(preset);
+        apply(preset);
+        if(before===sourceText()) theme[group].pop();
+        showTheme(theme);
+        if(S.sel) editSelection(S.sel,index);
+      });
+    }
     if(phoneMode()) {
       const peers=mobilePeers(el);
-      return mobileToolbar(properties,{el,values:mobileOptions(el),theme:pageTheme,
+      return mobileToolbar(properties,{el,addPreset,values:mobileOptions(el),theme:pageTheme,
         setStatic:value=>saveLayout({id,type,options:{...settings(S.sel),static:value},target:parentId(S.sel)}),
         index:peers.indexOf(el),count:peers.length,change:patch=>adjustPhone(el,patch),
         reorder:index=>reorderPhone([el],index),reset:()=>savePhone([[el,null]])});
     }
-    toolbar(properties,{el,options,theme:pageTheme,page:S.page,tree:S.tree,index,
+    toolbar(properties,{el,addPreset,options,theme:pageTheme,page:S.page,tree:S.tree,index,
       change(next,target) {
         if(S.sel?.dataset.editpageId!==id) return;
         // Text may have changed since the current toolbar was built.
@@ -977,8 +996,34 @@ function editSelection(el,index=0) {
           next.label=current.label ?? names[type];
           next.body=current.body;
           next.labels=current.labels;
+          if(type==='text') {
+            next.colorRuns=current.colorRuns;
+            next.color=current.color;
+            next.presets.color=current.presets?.color||next.presets.color;
+          }
         }
         saveLayout({id,type,options:next,target});
+      },
+      colourSelection:()=>textSelection(S.sel?.querySelector('[data-ep-editor]')),
+      changeColour(range,from,to) {
+        const item=S.sel;
+        if(item?.dataset.editpageId!==id) return;
+        const next=settings(item);
+        const custom=!to.id;
+        if(custom) {
+          to.id=crypto.randomUUID();
+          pageTheme.colors.push({...to,name:to.value});
+        }
+        recolour(next,range,from,to);
+        item.querySelector('[data-ep-editor]')?.blur();
+        if(!saveLayout({id,type,options:next,target:parentId(item)},{caret:range})) {
+          if(custom) pageTheme.colors.pop();
+          return;
+        }
+        if(custom) showTheme(pageTheme);
+        if(!S.sel) return;
+        editSelection(S.sel);
+        if(range) beginTyping(S.sel,{caret:{...range,start:range.end}});
       },
       setMargins(margins) {
         const item=S.sel;

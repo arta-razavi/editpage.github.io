@@ -1,3 +1,4 @@
+import {paintText} from './textColours.js';
 // The editor chrome and the exported elements use the same native HTML factories.
 // Inline component styles travel with the HTML when it is downloaded.
 export const names = {button:'Button',text:'Text box',image:'Image box',header:'Header',window:'Custom window',toolbar:'Toolbar',sidebar:'Sidebar',toggle:'Toggle list'};
@@ -58,6 +59,7 @@ export function baseText(o, field='label', linkify=false) {
   span.dataset.editpageText=field;
   if(linkify) linkedText(span,o[field] || '');
   else span.textContent=o[field] || '';
+  if(field==='label') paintText(span,o);
   return span;
 }
 export const isBold=(type,o)=>o.bold ?? (type==='header' || type==='sidebar');
@@ -88,7 +90,14 @@ export function restyle(el,type,o) {
     const style=textStyle(o);
     Object.assign(el.style,style);
     for(const slot of el.querySelectorAll('[data-editpage-text]')) {
-      if(slot.closest('[data-editpage-id]')===el) Object.assign(slot.style,style);
+      if(slot.closest('[data-editpage-id]')!==el) continue;
+      Object.assign(slot.style,style);
+      if(type==='text' && !slot.isContentEditable) {
+        slot.replaceChildren();
+        if(el.matches('p')) linkedText(slot,o.label||'');
+        else slot.textContent=o.label||'';
+        paintText(slot,o);
+      }
     }
     const heading=el.querySelector(':scope > strong');
     if(heading) heading.style.fontWeight=style.fontWeight;

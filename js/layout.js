@@ -1,6 +1,6 @@
 import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=static1';
-import {choices, styledOptions} from './theme.js?v=insert1';
-import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=lists1';
+import {choices, styledOptions} from './theme.js?v=ink1';
+import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=ink1';
 
 // Only these nodes are editable. Layout wrappers and the site's original HTML
 // are intentionally absent from hit testing, including hover and drag.
