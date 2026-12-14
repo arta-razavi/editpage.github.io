@@ -1,5 +1,5 @@
-import './dropdowns.js';
-import {installIcons} from './icons.js';
+import './dropdowns.js?v=menus1';
+import {installIcons} from './icons.js?v=menus1';
 import {editColours} from './textColours.js';
 import {presetEditor} from './presetEditor.js';
 import {recolour,swatches} from './textColours.js';
@@ -8,7 +8,7 @@ import {pagesRoot, scriptedPreview} from './preview.js?v=preview1';
 import {mobileOptions, mobilePeers, mobileRanks, mobileDrop, phoneResize, prepareMobile} from './mobile.js?v=icons1';
 import {pageHistory} from './history.js?v=insert1';
 import {hitTest,roots} from './selection.js?v=icons1';
-import {toolbar,mobileToolbar} from './toolbar.js?v=icons1';
+import {toolbar,mobileToolbar} from './toolbar.js?v=menus1';
 import {editText, editingCSS, labelIndex, settings, textSelection} from './inline.js?v=icons1';
 import {starterFiles,pushStarter} from './starter.js';
 import {choices, themeCSS, styledOptions, readTheme, writeTheme, themeControls} from './theme.js?v=ink1';

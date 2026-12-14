@@ -1,4 +1,4 @@
-import {iconStyles} from './icons.js';
+import {iconStyles} from './icons.js?v=menus1';
 import {mobileCSS,prepareMobile,phoneStyle} from './mobile.js?v=icons1';
 import {choices, styledOptions} from './theme.js?v=ink1';
 import {component, disclosureCSS, labelCSS, names, restyle, linkedText} from './components.js?v=icons1';

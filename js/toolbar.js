@@ -1,6 +1,7 @@
-import {iconPicker} from './icons.js';
+import {dropdown} from './dropdowns.js?v=menus1';
+import {iconPicker} from './icons.js?v=menus1';
 import {swatches} from './textColours.js';
-import {marginMenu} from './margins.js?v=icons1';
+import {marginMenu} from './margins.js?v=menus1';
 import {bulleted} from './bullets.js?v=ink1';
 import {defaultOutline, choices, presets, styledOptions} from './theme.js?v=ink1';
 import {container, editable, parentId, structural} from './layout.js?v=icons1';
@@ -145,10 +146,8 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
       trigger.onmousedown=e=>e.preventDefault();
       trigger.onkeydown=()=>{range=colourSelection();};
     }
-    const popup=document.createElement('div');
-    popup.className='palette-menu'; popup.popover='auto';
+    const popup=dropdown(trigger,'colour-menu');
     popup.setAttribute('role','group');popup.setAttribute('aria-label',title+' choices');
-    trigger.popoverTargetElement=popup;
     holder.append(trigger,popup);
     const fill=key==='bg' && type==='text';
     let enabled=fill ? !!fields.filled : !stroke || fields.outlined!==false;
@@ -156,16 +155,18 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
       const picked=ink||list.find(p=>p.id===ids[key]);
       trigger.style.backgroundColor=picked?.value || fields[key] || '#d5d9e2';
       trigger.classList.toggle('no-colour',!enabled);
+      const transparent=popup.querySelector('[aria-label="Transparent"]');
+      if(transparent) transparent.hidden=!enabled;
+      for(const mode of popup.querySelectorAll('[data-outline-mode]')) {
+        mode.hidden=mode.dataset.outlineMode===(fields.outline||'default');
+      }
       for(const chip of popup.querySelectorAll('[data-colour]')) {
-        chip.setAttribute('aria-pressed',String(chip.dataset.colour===(ink?.id||ids[key]) && enabled));
+        chip.hidden=enabled && chip.dataset.colour===(ink?.id||ids[key]);
       }
     }
-    popup.addEventListener('beforetoggle',event=>{
-      if(event.newState!=='open') return;
-      const pos=trigger.getBoundingClientRect();
-      popup.style.left=Math.max(8,Math.min(pos.left-8,innerWidth-156))+'px';
-      popup.style.top=bar.getBoundingClientRect().bottom+4+'px';
-    });
+    if(ink) popup.onbeforetoggle=e=>{
+      if(e.newState==='open') range=colourSelection()??range;
+    };
     function choose(id,value) {
       if(ink) {
         if(popup.matches(':popover-open')) popup.hidePopover();
@@ -194,7 +195,6 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
     if(ink) {
       const label=document.createElement('label');
       label.className='check';
-      label.style.marginTop='10px';
       const custom=document.createElement('input');
       custom.type='color';
       custom.value=ink.value;
@@ -211,10 +211,11 @@ export function toolbar(bar,{el,addPreset,options,theme,page,tree,index=0,change
       fields.filled=false;enabled=false;paint();save();popup.hidePopover();
     });
     if(stroke) {
-      const modes=[['hide','No outline'],['default','Page default']];
+      const modes=[['hide','No outline'],['default','Default']];
       for(const [mode,label] of modes) {
         const button=document.createElement('button');
         button.type='button';button.textContent=label;
+        button.dataset.outlineMode=mode;
         button.onclick=()=>{
           fields.outline=mode;
           enabled=mode!=='hide' && defaultOutline(type,theme);

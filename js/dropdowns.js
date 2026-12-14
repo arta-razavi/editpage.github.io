@@ -1,17 +1,75 @@
+// Shared by all editor dropdowns. Place the returned menu immediately
+// after its trigger. Keep specialised content inside the common shell.
+export function dropdown(trigger,kind='') {
+  const menu=document.createElement('div');
+  menu.className=('palette-menu '+kind).trim();
+  menu.popover='auto';
+  trigger.setAttribute('aria-expanded','false');
+  if(trigger.matches('button')) {
+    trigger.type='button';
+    if(!trigger.matches('.chip')) trigger.classList.add('menu-trigger');
+    trigger.popoverTargetElement=menu;
+    trigger.popoverTargetAction='show';
+  } else {
+    trigger.addEventListener('click',show);
+  }
+  let timer, hoverArea=trigger;
+  function show() {
+    clearTimeout(timer);
+    if(!trigger.disabled && menu.isConnected && !menu.matches(':popover-open')) menu.showPopover();
+  }
+  function leave() {
+    clearTimeout(timer);
+    timer=setTimeout(()=>{
+      if(!menu.matches(':popover-open') || menu.matches(':hover,:focus-within') || hoverArea.matches(':hover')) return;
+      if(menu.querySelector(':popover-open')) return;
+      menu.hidePopover();
+    },200);
+  }
+  function enter(event) {
+    if(event.pointerType==='mouse') show();
+  }
+  // Include the caption for single-control toolbar tabs, but keep
+  // adjacent colour chips and multi-field groups independent.
+  queueMicrotask(()=>{
+    const group=trigger.parentElement;
+    const single=group?.matches('.control') &&
+      group.querySelectorAll(':scope > :is(button,input,select):not([hidden])').length===1;
+    if(single) {
+      hoverArea=group;
+      group.addEventListener('pointerenter',enter);
+      group.addEventListener('pointerleave',leave);
+    }
+  });
+  trigger.addEventListener('pointerenter',enter);
+  trigger.addEventListener('pointerleave',leave);
+  menu.addEventListener('pointerenter',()=>clearTimeout(timer));
+  menu.addEventListener('pointerleave',leave);
+  menu.addEventListener('focusout',leave);
+  menu.addEventListener('toggle',event=>{
+    const open=event.newState==='open';
+    trigger.setAttribute('aria-expanded',String(open));
+    if(!open) clearTimeout(timer);
+  });
+  menu.addEventListener('beforetoggle',event=>{
+    if(event.newState==='open') requestAnimationFrame(()=>{
+      if(menu.matches(':popover-open')) anchor(trigger,menu);
+    });
+  });
+  return menu;
+}
+
 // Keep the original select as the source of values and change events.
 function enhance(select) {
   if(select.hasAttribute('data-enhanced') || select.multiple) return;
   select.dataset.enhanced='';
   const trigger=document.createElement('button');
   trigger.type='button';
-  trigger.className='menu-trigger choice-trigger';
+  trigger.className='choice-trigger';
   const caption=select.getAttribute('aria-label') || select.labels?.[0]?.firstChild?.textContent?.trim() || 'Choose';
-  const popup=document.createElement('div');
-  popup.className='palette-menu choice-menu';
-  popup.popover='auto';
+  const popup=dropdown(trigger,'choice-menu');
   popup.setAttribute('role','listbox');
   popup.setAttribute('aria-label',caption);
-  trigger.popoverTargetElement=popup;
   trigger.setAttribute('aria-haspopup','listbox');
   trigger.setAttribute('aria-expanded','false');
   trigger.setAttribute('aria-label',caption);
@@ -51,7 +109,6 @@ function enhance(select) {
   select.addEventListener('change',sync);
   new MutationObserver(sync).observe(select,{attributes:true,childList:true,subtree:true});
   popup.onbeforetoggle=e=>{if(e.newState==='open') options();};
-  popup.ontoggle=e=>trigger.setAttribute('aria-expanded',String(e.newState==='open'));
   trigger.onkeydown=e=>{
     if(!['ArrowDown','ArrowUp'].includes(e.key)) return;
     e.preventDefault();
@@ -78,12 +135,11 @@ function lengths(input) {
   const list=input.list;
   if(!list) return;
   input.removeAttribute('list');
-  const popup=document.createElement('div');
-  popup.className='palette-menu choice-menu';
-  popup.popover='auto';
+  const popup=dropdown(input,'choice-menu');
   input.after(popup);
   menuKeys(popup);
-  function show() {
+  popup.onbeforetoggle=event=>{
+    if(event.newState!=='open') return;
     popup.replaceChildren();
     for(const option of list.options) {
       const value=Number(option.value);
@@ -99,14 +155,13 @@ function lengths(input) {
       };
       popup.append(button);
     }
-    if(popup.childElementCount) popup.showPopover();
-  }
-  input.addEventListener('click',show);
+    if(!popup.childElementCount) event.preventDefault();
+  };
   input.addEventListener('input',()=>popup.hidePopover());
   input.addEventListener('keydown',e=>{
     if(e.altKey && e.key==='ArrowDown') {
       e.preventDefault();
-      show();
+      popup.showPopover();
       popup.firstElementChild?.focus();
     }
   });
@@ -114,13 +169,12 @@ function lengths(input) {
 
 // Popovers escape the toolbar's scrolling container. Anchor each one to
 // its own trigger, even when the menu is wider or close to a screen edge.
-document.addEventListener('beforetoggle',event=>{
-  const menu=event.target;
-  if(event.newState!=='open' || !menu.matches('.palette-menu')) return;
-  const trigger=menu.previousElementSibling;
-  if(!trigger) return;
+function anchor(trigger,menu) {
   const place=()=>{
-    if(!menu.matches(':popover-open')) return;
+    if(!menu.matches(':popover-open')) {
+      cleanup();
+      return;
+    }
     const r=trigger.getBoundingClientRect();
     menu.style.borderRadius=getComputedStyle(trigger).borderRadius;
     menu.style.minWidth=Math.min(innerWidth-12,Math.max(r.width,120))+'px';
@@ -132,9 +186,19 @@ document.addEventListener('beforetoggle',event=>{
   };
   const observer=new ResizeObserver(place);
   observer.observe(menu);
-  menu.addEventListener('beforetoggle',()=>observer.disconnect(),{once:true});
-  requestAnimationFrame(place);
-},true);
+  observer.observe(trigger);
+  const events=new AbortController();
+  window.addEventListener('resize',place,{signal:events.signal});
+  document.addEventListener('scroll',e=>{
+    if(!menu.contains(e.target)) place();
+  },{capture:true,signal:events.signal});
+  function cleanup() {
+    observer.disconnect();
+    events.abort();
+  }
+  menu.addEventListener('beforetoggle',cleanup,{once:true});
+  place();
+}
 
 function scan(node) {
   if(node.nodeType!==1 || node.closest('.icon-grid')) return;

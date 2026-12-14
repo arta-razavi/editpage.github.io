@@ -1,3 +1,4 @@
+import {dropdown} from './dropdowns.js?v=menus1';
 // Each side sets a minimum distance from the region edge and nearby controls.
 const sides=['top','right','bottom','left'];
 export function marginMenu(holder,current,theme,apply,addPreset) {
@@ -6,32 +7,14 @@ export function marginMenu(holder,current,theme,apply,addPreset) {
   const trigger=document.createElement('button');
   trigger.type='button';
   trigger.name='margins';
-  trigger.className="menu-trigger";
   const customActive=!!current && current!=='override' && !selected;
   trigger.textContent=selected?.name || (customActive?'Custom':current?'Override':'Default');
   trigger.title=trigger.textContent;
   trigger.setAttribute('aria-label','Margins');
-  trigger.setAttribute('aria-expanded','false');
-  const menu=document.createElement('div');
-  menu.className='palette-menu margin-menu';
-  menu.popover='auto';
+  const menu=dropdown(trigger,'margin-menu');
   menu.setAttribute('role','group');
   menu.setAttribute('aria-label','Element margins');
   holder.append(trigger,menu);
-  let timer;
-  const show=()=>{
-    clearTimeout(timer);
-    if(menu.matches(':popover-open')) return;
-    menu.showPopover();
-  };
-  holder.onpointerenter=e=>{if(e.pointerType==='mouse') show();};
-  holder.onpointerleave=()=>{
-    timer=setTimeout(()=>{
-      if(!menu.matches(':hover,:focus-within') && menu.isConnected) menu.hidePopover();
-    },200);
-  };
-  trigger.onclick=show;
-  menu.ontoggle=()=>trigger.setAttribute('aria-expanded',String(menu.matches(':popover-open')));
   function option(label,run) {
     const button=document.createElement('button');
     button.type='button';
@@ -79,10 +62,11 @@ export function marginMenu(holder,current,theme,apply,addPreset) {
     choose(Object.fromEntries(sides.map(side=>[side,form.elements[side].valueAsNumber])));
   };
   menu.append(form);
-  option('+ Add margin',()=>{
+  const add=option('+ Add margin',()=>{
     if(!form.reportValidity()) return;
     const values=Object.fromEntries(sides.map(side=>[side,form.elements[side].valueAsNumber]));
     menu.hidePopover();
     addPreset('insets',values,item=>apply(item.value));
   });
+  add.className='menu-add';
 }

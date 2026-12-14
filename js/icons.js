@@ -1,3 +1,4 @@
+import {dropdown} from './dropdowns.js?v=menus1';
 import {fonts,icons,license} from './iconData.js';
 
 // Stable Lucide code points make icons behave like single characters during
@@ -24,12 +25,10 @@ export function iconPicker(holder,title,prepare,insert) {
   const trigger=document.createElement('button');
   trigger.type='button';
   trigger.title=title;
-  trigger.className='icon-trigger menu-trigger';
+  trigger.className='icon-trigger';
   trigger.setAttribute('aria-label',title);
   trigger.textContent=String.fromCharCode(icons.shapes);
-  const popup=document.createElement('div');
-  popup.className='palette-menu icon-menu';
-  popup.popover='auto';
+  const popup=dropdown(trigger,'icon-menu');
   popup.setAttribute('aria-label',title+' choices');
   const search=document.createElement('input');
   search.type='search';
@@ -39,7 +38,6 @@ export function iconPicker(holder,title,prepare,insert) {
   grid.className='icon-grid';
   const footer=document.createElement('small');
   popup.append(search,grid,footer);
-  trigger.popoverTargetElement=popup;
   holder.append(trigger,popup);
   let selection;
   trigger.onpointerdown=()=>{selection=prepare();};
@@ -68,10 +66,11 @@ export function iconPicker(holder,title,prepare,insert) {
   }
   popup.onbeforetoggle=e=>{
     if(e.newState!=='open') return;
+    selection=prepare()??selection;
     search.value='';
     showMatches();
   };
-  popup.ontoggle=e=>{if(e.newState==='open') search.focus({preventScroll:true});};
+  trigger.onclick=()=>requestAnimationFrame(()=>{if(popup.matches(':popover-open')) search.focus({preventScroll:true});});
   search.oninput=showMatches;
   popup.onkeydown=e=>{
     if(e.key==='Enter' && e.target===search) {

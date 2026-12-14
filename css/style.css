@@ -73,9 +73,6 @@ fieldset {margin:0;padding:6px 0;border:0}
 .chip {width:21px;height:21px;padding:0;border:1px solid #0002;box-shadow:0 0 0 1px #ccd2dd;border-radius:5px;cursor:pointer}
 .chip:is(:hover,[aria-pressed=true]) {outline:2px solid var(--accent);outline-offset:2px}
 .chip.no-colour {background:linear-gradient(-45deg,white 46%,#c53434 47% 53%,white 54%)}
-.palette-menu {position:fixed;inset:auto;margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;box-shadow:0 5px 20px #24355125;background:white;color:var(--ink);max-height:70vh;overflow:auto}
-.palette-menu>button {display:block;padding:6px 0 0;width:100%;font-size:13px}
-.palette-menu>button:hover {color:var(--accent)}
 .swatch-grid {display:grid;grid-template-columns:repeat(4,21px);gap:10px;padding:3px}
 #status {position:relative;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);height:24px}
 #status::before {content:"";width:10px;height:10px;background:#289459;border-radius:50%;flex:none}
@@ -179,11 +176,6 @@ fieldset {margin:0;padding:6px 0;border:0}
 .preset-editor form>div>button:last-child {padding:6px 16px;color:white;background:var(--accent);border-radius:6px}
 #theme .saved-value {display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
 #theme .saved-value button:last-child {color:var(--muted)}
-#properties .control>button[name=margins] {text-align:left;overflow:hidden;text-overflow:ellipsis;padding-right:22px;position:relative}
-.margin-menu {padding:4px;min-width:140px;max-width:200px;white-space:normal}
-.margin-menu>button {padding:6px 8px;border-radius:4px;overflow-wrap:anywhere}
-.margin-menu>button:hover {background:#e8edf5}
-.margin-menu>button:last-child {color:var(--accent)}
 .margin-menu form {padding:6px 8px}
 
 /* Match each menu to its trigger while allowing the contents to grow. */
@@ -209,17 +201,24 @@ fieldset {margin:0;padding:6px 0;border:0}
 #properties .control>.menu-trigger.icon-trigger:not(.chip) {font:16px/1 EditPageIcons;padding-left:8px;min-width:43px}
 #properties .compact-input {width:92px;font-family:EditPageIcons,system-ui,sans-serif}
 .palette-menu {
+  position:fixed;inset:auto;margin:0;padding:4px;width:max-content;max-height:70vh;overflow:auto;
+  background:white;border:1px solid var(--line);color:var(--ink);white-space:normal;
   font:13px/1.4 system-ui,sans-serif;border-radius:var(--control-radius);
-  max-width:calc(100vw - 12px);overscroll-behavior:contain;
+  max-width:min(340px,calc(100vw - 12px));overscroll-behavior:contain;
   box-shadow:0 3px 6px #1e2c420c,0 8px 22px #1e2c421a;
 }
-.choice-menu,.margin-menu {padding:4px;width:max-content;max-width:min(340px,calc(100vw - 12px))}
-.palette-menu>button,.margin-menu>button {border-radius:4px;padding:7px 9px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.palette-menu>button {display:block;width:100%;font:inherit;border-radius:4px;padding:7px 9px;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .palette-menu>button:is(:focus-visible,:hover) {background:#e8edf5;color:var(--accent)}
-.palette-menu .menu-add,.palette-menu>button[aria-label="Add colour"] {border-top:1px solid var(--line);margin-top:4px;color:var(--accent)}
-.icon-menu {width:min(366px,calc(100vw - 12px));padding:10px;overflow:hidden}
+.palette-menu .menu-add,.palette-menu>button[aria-label="Add colour"] {color:var(--accent)}
+.colour-menu .swatch-grid {padding:8px 9px}
+.colour-menu .swatch-grid:not(:has(button:not([hidden]))) {display:none}
+.colour-menu .check {padding:4px 9px}
+.icon-menu {width:366px;max-width:calc(100vw - 12px);overflow:hidden}
+.icon-menu>* {margin-inline:6px}
+.icon-menu>:first-child {margin-top:6px}
+.icon-menu>:last-child {margin-bottom:6px}
 .icon-menu:popover-open {display:flex;flex-direction:column;gap:8px}
-#properties .icon-menu input[type=search] {width:100%;max-width:none;height:32px;flex:none;padding:5px 9px}
+#properties .icon-menu input[type=search] {width:calc(100% - 12px);max-width:none;height:32px;flex:none;padding:5px 9px}
 .icon-grid {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));overflow-y:auto;overscroll-behavior:contain;max-height:min(330px,52vh);scrollbar-width:thin;align-content:start}
 .icon-grid button {font:18px/1 EditPageIcons;display:grid;place-items:center;aspect-ratio:1;border-radius:var(--control-radius)}
 .icon-grid button:is(:hover,:focus-visible) {background:#e4edff;color:var(--accent);outline-offset:-2px}
