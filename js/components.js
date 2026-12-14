@@ -27,7 +27,7 @@ ${sidebarCSS}
 [data-editpage-type=text], [data-editpage-type=button] {
   display:inline-flex!important; align-items:center; justify-content:center; text-align:center;
 }
-[data-editpage-type=text] {padding:1px 2px!important}
+[data-editpage-type=text] {align-items:flex-start!important; padding:1px 2px!important}
 [data-editpage-type=text], [data-editpage-type=text] > [data-editpage-text] {
   line-height:1.15!important;
 }
