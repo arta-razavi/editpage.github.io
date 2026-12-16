@@ -377,15 +377,35 @@ export function enableResize(pick,{selected,guide,save,redraw,resize}) {
 // Put two selected controls on one row using the same coordinates and
 // clearance as pointer placement. Never push another control out of its way.
 export function splitPair(items) {
+  if(items.length!==2) return;
   const [a,b]=items, host=editable(a.parentElement);
-  if(items.length!==2 || host!==editable(b.parentElement) ||
+  if(host!==editable(b.parentElement) ||
      host && host.dataset.editpageType!=='header') return;
   const doc=a.ownerDocument,area=region(doc,host),gap=pageGap(doc);
-  const box=bounds(doc,area,gap), width=(box.width-gap)/2;
-  const entries=neighbours(area,host,items).map(p=>local(p,box));
-  const sorted=items.map(el=>({...local(rect(el),box),id:id(el)})).sort((p,q)=>p.left-q.left||p.top-q.top);
-  const placements=sorted.map((p,i)=>({...p,left:i*(width+gap),top:Math.min(...sorted.map(s=>s.top)),width,resize:true}));
-  const top=placements[0].top, bottom=top+Math.max(...placements.map(p=>p.height));
-  if(width<32 || entries.some(p=>p.top<bottom+gap-.05 && p.top+p.height+gap>top+.05)) return;
-  return {target:id(host)||'',available:box.width,entries,gap,placements};
+  const box=bounds(doc,area,gap);
+  const entries=neighbours(area,host,items).map(p=>({...p,left:p.left-box.left,top:p.top-box.top}));
+  const sorted=items.map(el=>{
+    const margins=JSON.parse(el.dataset.editpageOptions).margins;
+    const r=rect(el), limits=margins?marginBox(area,box,margins==='override'?zero:margins):box;
+    return {...r,left:r.left-box.left,top:r.top-box.top,id:id(el),margins,limits};
+  }).sort((p,q)=>p.left-q.left||p.top-q.top);
+  const [l,r]=sorted;
+  const clearance=(p,side)=>p.margins==='override'?0:(p.margins?.[side]??gap);
+  const between=(p,q,s,t)=>p.margins==='override'||q.margins==='override'?0:Math.max(clearance(p,s),clearance(q,t));
+  const gutter=between(l,r,'right','left');
+  const left=l.limits.left-box.left, right=r.limits.left+r.limits.width-box.left;
+  const width=(right-left-gutter)/2;
+  const top=Math.max(Math.min(l.top,r.top),...sorted.map(p=>p.limits.top-box.top));
+  const placements=sorted.map((p,i)=>({id:p.id,left:i?right-width:left,top,width,height:p.height,resize:true}));
+  if(width<32 || placements.some((p,i)=>{
+    const m=sorted[i], lim=m.limits;
+    if(p.left+box.left<lim.left-.05 || p.left+width+box.left>lim.left+lim.width+.05 ||
+       m.margins && top+p.height+box.top>lim.top+lim.height+.05) return true;
+    return entries.some(q=>q.margins!=='override' && m.margins!=='override' &&
+      p.left<q.left+q.width+between(q,m,'right','left')-.05 &&
+      q.left<p.left+p.width+between(m,q,'right','left')-.05 &&
+      p.top<q.top+q.height+between(q,m,'bottom','top')-.05 &&
+      q.top<p.top+p.height+between(m,q,'bottom','top')-.05);
+  })) return;
+  return {target:id(host)||'',available:box.width,availableHeight:box.height,entries,gap,placements};
 }
